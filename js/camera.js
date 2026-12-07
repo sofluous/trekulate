@@ -41,6 +41,7 @@
       if (ui.layoutToolbarPos) ui.layoutToolbarPos.value = state.uiLayout.toolbarPos;
       if (ui.layoutHudSide) ui.layoutHudSide.value = state.uiLayout.hudSide;
       if (ui.layoutCameraSide) ui.layoutCameraSide.value = state.uiLayout.cameraSide;
+      ui.showCanvasTexture.checked = state.uiLayout.showCanvasTexture;
       if (ui.layoutGlobeCorner) ui.layoutGlobeCorner.value = state.uiLayout.globeCorner;
       requestRender();
     }
@@ -55,7 +56,8 @@
           toolbarPos: parsed.toolbarPos === 'top-left' || parsed.toolbarPos === 'top-right' ? parsed.toolbarPos : 'top-center',
           hudSide: parsed.hudSide === 'right' ? 'right' : 'left',
           cameraSide: parsed.cameraSide === 'left' ? 'left' : 'right',
-          globeCorner: parsed.globeCorner === 'top-left' ? 'top-left' : 'top-right'
+          globeCorner: parsed.globeCorner === 'top-left' ? 'top-left' : 'top-right',
+          showCanvasTexture: parsed.showCanvasTexture !== false
         };
       } catch (err) {
         // Ignore invalid saved layout state.
@@ -77,7 +79,7 @@
       ui.quickPerfMode.classList.toggle('is-off', !state.performanceMode);
       ui.quickPerfMode.setAttribute('aria-pressed', String(!!state.performanceMode));
       ui.quickPerfMode.title = state.performanceMode
-        ? 'Performance Mode on. Click to restore full rendering.'
+        ? 'Performance Mode on. Map layers stay visible at reduced detail.'
         : 'Performance Mode off. Click for faster working view.';
     }
 
@@ -104,6 +106,9 @@
       ui.mapProjectionGlobe.classList.toggle('is-active', isGlobe);
       ui.mapProjectionFlat.setAttribute('aria-pressed', String(!isGlobe));
       ui.mapProjectionGlobe.setAttribute('aria-pressed', String(isGlobe));
+      ui.quickMapProjection.setAttribute('aria-pressed', String(isGlobe));
+      ui.quickMapProjection.classList.toggle('is-on', isGlobe);
+      ui.quickMapProjection.title = isGlobe ? 'Switch to flat map' : 'Switch to globe';
     }
 
     function syncCameraToUI() {

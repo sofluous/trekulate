@@ -4,14 +4,7 @@ const ctx = canvas.getContext('2d');
 const ui = {
   viewerPanel: document.getElementById('viewerPanel'),
   themeSelectApp: document.getElementById('themeSelectApp'),
-  tabMapping: document.getElementById('tabMapping'),
-  tabRendering: document.getElementById('tabRendering'),
-  tabCamera: document.getElementById('tabCamera'),
-  tabData: document.getElementById('tabData'),
-  tabRaw: document.getElementById('tabRaw'),
   tabDebug: document.getElementById('tabDebug'),
-  tabExport: document.getElementById('tabExport'),
-  tabSettings: document.getElementById('tabSettings'),
   headerJourneyBtn: document.getElementById('headerJourneyBtn'),
   headerJourneyName: document.getElementById('headerJourneyName'),
   journeyDialog: document.getElementById('journeyDialog'),
@@ -19,19 +12,42 @@ const ui = {
   journeyList: document.getElementById('journeyList'),
   journeyListPage: document.getElementById('journeyListPage'),
   journeyCreatePage: document.getElementById('journeyCreatePage'),
+  journeyCreateTitle: document.getElementById('journeyCreateTitle'),
+  journeyCreateDescription: document.getElementById('journeyCreateDescription'),
+  trekStart: document.getElementById('trekStart'),
+  trekDraft: document.getElementById('trekDraft'),
+  startTrek: document.getElementById('startTrek'),
+  openSampleTrek: document.getElementById('openSampleTrek'),
+  saveDraftTrek: document.getElementById('saveDraftTrek'),
+  pinImportGroup: document.getElementById('pinImportGroup'),
+  pinListGroup: document.getElementById('pinListGroup'),
+  showDeveloperPanels: document.getElementById('showDeveloperPanels'),
   openCreateJourney: document.getElementById('openCreateJourney'),
   journeyName: document.getElementById('journeyName'),
   journeyCreateRow: document.getElementById('journeyCreateRow'),
   confirmCreateJourney: document.getElementById('confirmCreateJourney'),
   cancelCreateJourney: document.getElementById('cancelCreateJourney'),
   exportJourney: document.getElementById('exportJourney'),
-  importJourney: document.getElementById('importJourney'),
+  importTrekButtons: Array.from(document.querySelectorAll('[data-import-trek]')),
   importJourneyFile: document.getElementById('importJourneyFile'),
   saveJourneyNow: document.getElementById('saveJourneyNow'),
   journeyStatus: document.getElementById('journeyStatus'),
+  journeyDialogFeedback: document.getElementById('journeyDialogFeedback'),
+  journeyDialogOutcome: document.getElementById('journeyDialogOutcome'),
+  journeyDialogRecoveryActions: document.getElementById('journeyDialogRecoveryActions'),
+  journeyDialogRecoveryExport: document.getElementById('journeyDialogRecoveryExport'),
+  journeyRecoveryText: document.getElementById('journeyRecoveryText'),
+  journeyRecoveryActions: document.getElementById('journeyRecoveryActions'),
+  journeyRecoveryRetry: document.getElementById('journeyRecoveryRetry'),
+  journeyRecoveryExport: document.getElementById('journeyRecoveryExport'),
   journeyStatusText: document.getElementById('journeyStatusText'),
   journeyStatusBadge: document.getElementById('journeyStatusBadge'),
   pinData: document.getElementById('pinData'),
+  pinBatchCount: document.getElementById('pinBatchCount'),
+  checkAllPins: document.getElementById('checkAllPins'),
+  fitCheckedPins: document.getElementById('fitCheckedPins'),
+  deleteCheckedPins: document.getElementById('deleteCheckedPins'),
+  pinDetails: document.getElementById('pinDetails'),
   loadPins: document.getElementById('loadPins'),
   sampleRoute: document.getElementById('sampleRoute'),
   clearRoute: document.getElementById('clearRoute'),
@@ -52,6 +68,9 @@ const ui = {
   pinColor: document.getElementById('pinColor'),
   pinLabelColor: document.getElementById('pinLabelColor'),
   pinSize: document.getElementById('pinSize'),
+  pinReference: document.getElementById('pinReference'),
+  pinHeight: document.getElementById('pinHeight'),
+  pinOffset: document.getElementById('pinOffset'),
   geoGridColor: document.getElementById('geoGridColor'),
   geoGridOpacity: document.getElementById('geoGridOpacity'),
   geoGridWidth: document.getElementById('geoGridWidth'),
@@ -149,6 +168,7 @@ const ui = {
   mapProjection: document.getElementById('mapProjection'),
   mapProjectionFlat: document.getElementById('mapProjectionFlat'),
   mapProjectionGlobe: document.getElementById('mapProjectionGlobe'),
+  quickMapProjection: document.getElementById('quickMapProjection'),
   mapSettingsHint: document.getElementById('mapSettingsHint'),
   geoNudgeN: document.getElementById('geoNudgeN'),
   geoNudgeS: document.getElementById('geoNudgeS'),
@@ -158,6 +178,7 @@ const ui = {
   loadCountry: document.getElementById('loadCountry'),
   refreshCountry: document.getElementById('refreshCountry'),
   syncGlobalBaseline: document.getElementById('syncGlobalBaseline'),
+  tripCountryStatus: document.getElementById('tripCountryStatus'),
   topoQuality: document.getElementById('topoQuality'),
   topoResolution: document.getElementById('topoResolution'),
   topoContours: document.getElementById('topoContours'),
@@ -171,6 +192,7 @@ const ui = {
   layoutToolbarPos: document.getElementById('layoutToolbarPos'),
   layoutHudSide: document.getElementById('layoutHudSide'),
   layoutCameraSide: document.getElementById('layoutCameraSide'),
+  showCanvasTexture: document.getElementById('showCanvasTexture'),
   layoutGlobeCorner: document.getElementById('layoutGlobeCorner'),
   hudPins: document.getElementById('hudPins'),
   hudPath: document.getElementById('hudPath'),
@@ -178,7 +200,7 @@ const ui = {
   hudCam: document.getElementById('hudCam'),
   hudFps: document.getElementById('hudFps')
 };
-ui.tabButtons = [ui.tabMapping, ui.tabRendering, ui.tabCamera, ui.tabData, ui.tabRaw, ui.tabDebug, ui.tabExport, ui.tabSettings].filter(Boolean);
+ui.tabButtons = Array.from(document.querySelectorAll('.tabs [role="tab"]'));
 ui.tabPanels = Array.from(document.querySelectorAll('[data-tab-panel]'));
 const feedback = window.TrekulateFeedback?.create(ui);
 if (!feedback) {
@@ -196,7 +218,6 @@ const {
 } = feedback;
 let listJourneyEntries;
 let suggestJourneyName;
-let persistJourneysToStorage;
 let loadJourneysFromStorage;
 let renderJourneyList;
 let syncJourneyUI;
@@ -261,6 +282,8 @@ const TOPO_QUALITY_PRESETS = {
   medium: { resolution: 30, contours: 12 },
   high: { resolution: 48, contours: 18 }
 };
+const GLOBAL_GEO_WINDOW = { centerLat: 0, centerLng: 0, spanDeg: 360, fineScale: 1, manual: false };
+const PIN_PLACEMENT_DEFAULT = { pinReference: 'surface', pinHeight: 1, pinOffset: 0 };
 const CAMERA_DEFAULT = {
   yaw: -0.76,
   pitch: 0.93,
@@ -274,6 +297,9 @@ const CAMERA_DEFAULT = {
   focusDepth: 3.6,
   dofStrength: 0
 };
+
+const GLOBAL_CAMERA = { ...CAMERA_DEFAULT, yaw: 0, pitch: Math.PI / 2, zoom: 2.7 };
+const GLOBAL_GLOBE_CAMERA = { ...GLOBAL_CAMERA, yaw: Math.PI, pitch: 0, zoom: 3.6 };
 
 // Coarse global fallback context (used when cache does not yet have enough countries).
 const WORLD_CONTEXT_FALLBACK = [
@@ -332,8 +358,11 @@ const state = {
   globalBaseline: {
     loading: false,
     loaded: false,
+    storageChecked: false,
+    attempted: false,
     entries: []
   },
+  tripCountryEntries: [],
   showGeoGrid: true,
   geoStepLinked: true,
   layerVisible: {
@@ -345,13 +374,7 @@ const state = {
     topography: true,
     seaLevel: true
   },
-  geoWindow: {
-    centerLat: 0,
-    centerLng: 0,
-    spanDeg: 60,
-    fineScale: 1,
-    manual: false
-  },
+  geoWindow: { ...GLOBAL_GEO_WINDOW },
   mapProjection: 'flat',
   playing: false,
   progress: 0,
@@ -393,16 +416,19 @@ const state = {
     }
   },
   selectedPinId: null,
+  checkedPinIds: new Set(),
   routeDirty: false,
   performanceMode: false,
   currentJourneyId: '',
+  journeyWorkspaceRevision: 0,
   journeyDirty: false,
   journeys: {},
   uiLayout: {
     toolbarPos: 'top-center',
     hudSide: 'left',
     cameraSide: 'right',
-    globeCorner: 'top-right'
+    globeCorner: 'top-right',
+    showCanvasTexture: true
   },
   timelineMode: 'uniform',
   timelineAnchors: [],
@@ -418,11 +444,20 @@ const state = {
 };
 state.staticLayer.ctx = state.staticLayer.canvas.getContext('2d');
 let wheelSyncTimer = null;
+let interactionSettleTimer = null;
 let journeyAutosaveTimer = null;
 let renderDefaultsInitialized = false;
 
 function noteInteractionActivity(durationMs = 160) {
-  state.interaction.lodUntil = Math.max(state.interaction.lodUntil || 0, performance.now() + durationMs);
+  const now = performance.now();
+  state.interaction.lodUntil = Math.max(state.interaction.lodUntil || 0, now + durationMs);
+  clearTimeout(interactionSettleTimer);
+  interactionSettleTimer = setTimeout(() => {
+    interactionSettleTimer = null;
+    // A frame timestamp can precede the timer callback even after the cooldown has elapsed.
+    state.interaction.lodUntil = 0;
+    requestRender();
+  }, Math.ceil(state.interaction.lodUntil - now));
 }
 
 function isInteractionLodActive(now = performance.now()) {
@@ -558,18 +593,19 @@ function computeOutlineBounds(path) {
 function annotateOutlineEntry(entry) {
   if (!entry || !Array.isArray(entry.raw)) return entry;
   entry.bbox = computeOutlineBounds(entry.raw);
-  entry._renderPath = null;
-  entry._renderBudget = 0;
+  entry._renderPaths = null;
   return entry;
 }
 
 function getEntryRenderPath(entry, budget) {
   if (!entry || !Array.isArray(entry.raw)) return [];
-  const safeBudget = clamp(Math.floor(budget), 180, 2200);
-  if (entry._renderPath && entry._renderBudget === safeBudget) return entry._renderPath;
-  entry._renderPath = downsampleOutlinePath(entry.raw, safeBudget);
-  entry._renderBudget = safeBudget;
-  return entry._renderPath;
+  const safeBudget = clamp(Math.floor(budget), 12, 2200);
+  const paths = entry._renderPaths ??= new Map();
+  if (paths.has(safeBudget)) return paths.get(safeBudget);
+  const path = downsampleOutlinePath(entry.raw, safeBudget);
+  if (paths.size >= 4) paths.clear();
+  paths.set(safeBudget, path);
+  return path;
 }
 
 function getGeoWindowBounds() {
@@ -613,16 +649,13 @@ function loadOutlineCacheFromStorage() {
       if (!entry || !Array.isArray(entry.raw)) continue;
       const path = sanitizeOutlinePath(entry.raw, 5000);
       if (path.filter(isValidGeoPoint).length < 2) continue;
-      out[key] = {
+      out[key] = annotateOutlineEntry({
         name: String(entry.name || key),
         source: String(entry.source || 'unknown'),
         fetchedAt: Number(entry.fetchedAt || 0),
         lastUsed: Number(entry.lastUsed || 0),
-        raw: path,
-        bbox: computeOutlineBounds(path),
-        _renderPath: null,
-        _renderBudget: 0
-      };
+        raw: path
+      });
     }
     state.outlineCache = out;
     refreshCountrySuggestions();
@@ -670,16 +703,19 @@ async function loadGlobalBaselineFromStorage() {
   try {
     const payload = await idbGet(globalBaselineKey);
     const entries = Array.isArray(payload?.entries) ? payload.entries.map(normalizeBaselineEntry).filter(Boolean) : [];
-    state.globalBaseline.entries = entries;
-    state.globalBaseline.loaded = entries.length > 0;
+    if (!state.globalBaseline.loaded) {
+      state.globalBaseline.entries = entries;
+      state.globalBaseline.loaded = entries.length > 0;
+    }
     refreshCountrySuggestions();
     markStaticDirty();
     updateDebugView();
     requestRender();
   } catch (err) {
     console.warn('Failed to load global baseline:', err);
-    state.globalBaseline.entries = [];
-    state.globalBaseline.loaded = false;
+  } finally {
+    state.globalBaseline.storageChecked = true;
+    queueTripCountryContext();
   }
 }
 
@@ -726,13 +762,15 @@ function refreshCountrySuggestions() {
   }
 }
 
-async function syncGlobalBaselineFromNetwork() {
+async function syncGlobalBaselineFromNetwork({ automatic = false } = {}) {
   if (state.globalBaseline.loading) return;
   if (!ensureNetworkContext('global context baseline sync')) return;
+  state.globalBaseline.attempted = true;
   state.globalBaseline.loading = true;
+  refreshTripCountryContext();
   setButtonBusy(ui.syncGlobalBaseline, true, 'Syncing...');
   try {
-    setStatus('Syncing global outline baseline...', 'Data', 'info');
+    if (!automatic) setStatus('Syncing global outline baseline...', 'Data', 'info');
     const sources = [
       'https://raw.githubusercontent.com/datasets/geo-countries/master/data/countries.geojson',
       'https://raw.githubusercontent.com/holtzy/D3-graph-gallery/master/DATA/world.geojson'
@@ -741,7 +779,7 @@ async function syncGlobalBaselineFromNetwork() {
     let parsed = [];
     for (const src of sources) {
       try {
-        const res = await fetch(src, { cache: 'no-store' });
+        const res = await fetch(src, { cache: 'no-store', signal: AbortSignal.timeout(25000) });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const json = await res.json();
         parsed = parseGlobalBaselineGeoJSON(json);
@@ -754,9 +792,12 @@ async function syncGlobalBaselineFromNetwork() {
     state.globalBaseline.entries = parsed;
     state.globalBaseline.loaded = true;
     refreshCountrySuggestions();
-    await idbSet(globalBaselineKey, { version: 2, fetchedAt: Date.now(), entries: parsed });
-    setStatus(`Global baseline synced (${parsed.length} countries).`, 'Data', 'success');
-    toast(`Global baseline synced (${parsed.length})`, 'ok');
+    try {
+      await idbSet(globalBaselineKey, { version: 2, fetchedAt: Date.now(), entries: parsed });
+    } catch (err) {
+      console.warn('Could not cache the global baseline:', err);
+    }
+    if (!automatic) setStatus(`Global baseline synced (${parsed.length} countries).`, 'Data', 'success');
     markStaticDirty();
     updateRawView();
     updateDebugView();
@@ -764,10 +805,10 @@ async function syncGlobalBaselineFromNetwork() {
   } catch (err) {
     console.error(err);
     const reason = err?.message ? ` ${err.message}` : '';
-    setStatus(`Global baseline sync failed.${reason}`, 'Data', 'error');
-    toast('Global baseline sync failed', 'err');
+    if (!automatic) setStatus(`Global baseline sync failed.${reason}`, 'Data', 'error');
   } finally {
     state.globalBaseline.loading = false;
+    refreshTripCountryContext();
     setButtonBusy(ui.syncGlobalBaseline, false);
   }
 }
@@ -797,6 +838,72 @@ function touchCachedOutline(countryName) {
   saveOutlineCacheToStorage();
 }
 
+const countryRings = new WeakMap();
+
+function countryContainsPin(entry, pin) {
+  let rings = countryRings.get(entry);
+  if (!rings) {
+    rings = splitOutlineSegments(entry.raw)
+      .filter(ring => ring.length >= 4 && ring[0].lat === ring.at(-1).lat &&
+        normalizeLongitudeToReference(ring.at(-1).lng, ring[0].lng) === ring[0].lng)
+      .map(ring => ({ ring, bounds: computeOutlineBounds(ring) }));
+    countryRings.set(entry, rings);
+  }
+  // Even-odd containment excludes interior rings such as enclaves.
+  let inside = false;
+  for (const { ring, bounds } of rings) {
+    if (pin.lat < bounds.minLat || pin.lat > bounds.maxLat) continue;
+    const lng = normalizeLongitudeToReference(pin.lng, (bounds.minLng + bounds.maxLng) / 2);
+    if (lng >= bounds.minLng && lng <= bounds.maxLng && pointInPolygon2D(pin.lat, lng, ring)) inside = !inside;
+  }
+  return inside;
+}
+
+let lastCountryPins;
+let lastCountryBaseline;
+let unmatchedCountryPins = 0;
+
+function refreshTripCountryContext() {
+  const baseline = state.globalBaseline;
+  if (lastCountryPins !== state.pins || lastCountryBaseline !== baseline.entries) {
+    lastCountryPins = state.pins;
+    lastCountryBaseline = baseline.entries;
+    const matches = new Map();
+    unmatchedCountryPins = 0;
+    if (baseline.loaded) {
+      for (const pin of state.pins) {
+        const candidates = baseline.entries.filter(entry => countryContainsPin(entry, pin));
+        const keys = new Set(candidates.map(entry => entry.key));
+        if (keys.size === 1) matches.set(candidates[0].key, candidates[0]);
+        else unmatchedCountryPins += 1;
+      }
+    }
+    state.tripCountryEntries = [...matches.values()].sort((a, b) => a.name.localeCompare(b.name));
+    markStaticDirty();
+  }
+
+  let status = 'Add pins to find trip countries.';
+  if (state.pins.length) {
+    if (baseline.loaded) {
+      const names = state.tripCountryEntries.map(entry => entry.name);
+      status = names.length ? `Trip countries: ${names.join(', ')}.` : 'No trip countries matched.';
+      if (unmatchedCountryPins) status += ` ${unmatchedCountryPins} unmatched or ambiguous.`;
+    } else {
+      status = baseline.loading ? 'Downloading public country outlines...' : 'Sync Global to find trip countries.';
+    }
+  }
+  if (ui.tripCountryStatus.textContent !== status) ui.tripCountryStatus.textContent = status;
+}
+
+function queueTripCountryContext() {
+  refreshTripCountryContext();
+  const baseline = state.globalBaseline;
+  if (state.pins.length && baseline.storageChecked && !baseline.loaded && !baseline.attempted &&
+      ['http:', 'https:'].includes(location.protocol)) {
+    void syncGlobalBaselineFromNetwork({ automatic: true });
+  }
+}
+
 function getContextOutlineEntries() {
   const projection = getMapProjectionMode();
   const drag = !!state.interaction.dragging;
@@ -807,16 +914,25 @@ function getContextOutlineEntries() {
     .sort((a, b) => (b[1].lastUsed || 0) - (a[1].lastUsed || 0))
     .slice(0, drag ? 8 : 14)
     .map(([, entry]) => entry);
-  const seen = new Set(cached.map(e => normalizeCountryKey(e?.key || e?.name || '')));
+  const entryKey = entry => normalizeCountryKey(entry.key || entry.name || '');
+  const seen = new Set();
+  const priority = [];
+  const tripOutlines = state.tripCountryEntries.map(entry => state.outlineCache[entry.key] || entry);
+  for (const entry of [...tripOutlines, ...cached]) {
+    const key = entryKey(entry);
+    if (seen.has(key) || (projection === 'flat' && !boxesIntersect(entry.bbox, flatWindow))) continue;
+    seen.add(key);
+    priority.push(entry);
+  }
   const baselineCap = projection === 'flat'
     ? (drag ? 48 : 92)
     : (drag ? 70 : 130);
   const baseline = (state.globalBaseline.entries || [])
-    .filter(e => e?.raw?.length && !seen.has(normalizeCountryKey(e.key || e.name || '')))
+    .filter(e => e?.raw?.length && !seen.has(entryKey(e)))
     .filter(e => (projection === 'flat' ? boxesIntersect(e.bbox, flatWindow) : true))
     .sort((a, b) => outlineEntryArea(b) - outlineEntryArea(a))
     .slice(0, baselineCap);
-  return [...cached, ...baseline];
+  return [...priority, ...baseline];
 }
 
 function applyLoadedCountryOutline(countryName, rawPath, sourceLabel = 'cache') {
@@ -936,6 +1052,10 @@ function applyTheme(name) {
       project,
       projectWithDepth,
       geoToCameraWorld,
+      getPinPlacementSettings,
+      getPinTerrainOffset,
+      mapToScene,
+      getGlobeRadius,
       mapToWorld,
       getMapProjectionMode,
       isInteractionLodActive,
@@ -945,6 +1065,7 @@ function applyTheme(name) {
       getDepthOfFieldForZ,
       getContextOutlineEntries,
       getEntryRenderPath,
+      downsampleOutlinePath,
       WORLD_CONTEXT_FALLBACK,
       buildTopographyContourGeometry,
       buildTopographyWireframeGeometry,
@@ -968,6 +1089,29 @@ function markJourneyDirty(isDirty = true) {
     }, 420);
   }
   syncJourneyUI();
+}
+
+function getPinPlacementSettings(values = {
+  pinReference: ui.pinReference.value,
+  pinHeight: ui.pinHeight.valueAsNumber,
+  pinOffset: ui.pinOffset.valueAsNumber
+}) {
+  const bounded = (value, min, max, fallback) => {
+    const number = value == null || value === '' ? NaN : Number(value);
+    return Number.isFinite(number) ? clamp(number, min, max) : fallback;
+  };
+  return {
+    pinReference: values.pinReference === 'terrain' ? 'terrain' : PIN_PLACEMENT_DEFAULT.pinReference,
+    pinHeight: bounded(values.pinHeight, 0, 4, PIN_PLACEMENT_DEFAULT.pinHeight),
+    pinOffset: bounded(values.pinOffset, -0.3, 0.3, PIN_PLACEMENT_DEFAULT.pinOffset)
+  };
+}
+
+function applyPinPlacementSettings(values) {
+  const placement = getPinPlacementSettings(values);
+  ui.pinReference.value = placement.pinReference;
+  ui.pinHeight.value = String(placement.pinHeight);
+  ui.pinOffset.value = String(placement.pinOffset);
 }
 
 function getRenderSettingsSnapshot() {
@@ -998,6 +1142,7 @@ function getRenderSettingsSnapshot() {
       pinColor: ui.pinColor?.value || '',
       pinLabelColor: ui.pinLabelColor?.value || '',
       pinSize: ui.pinSize?.value || '',
+      ...getPinPlacementSettings(),
       geoGridColor: ui.geoGridColor?.value || '',
       geoGridOpacity: ui.geoGridOpacity?.value || '',
       geoGridWidth: ui.geoGridWidth?.value || '',
@@ -1018,15 +1163,17 @@ function getRenderSettingsSnapshot() {
   };
 }
 
-function buildJourneyPayload(name) {
+function buildJourneyPayload(name, { fresh = false } = {}) {
+  const renderSettings = getRenderSettingsSnapshot();
+  const currentId = fresh ? '' : state.currentJourneyId;
   return {
-    id: state.currentJourneyId || `journey_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+    id: currentId || `journey_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
     name: String(name || suggestJourneyName()).trim() || suggestJourneyName(),
-    createdAt: state.currentJourneyId && state.journeys[state.currentJourneyId]?.createdAt
-      ? state.journeys[state.currentJourneyId].createdAt
+    createdAt: currentId && state.journeys[currentId]?.createdAt
+      ? state.journeys[currentId].createdAt
       : Date.now(),
     updatedAt: Date.now(),
-    pins: state.pins.map(pin => ({
+    pins: fresh ? [] : state.pins.map(pin => ({
       id: Number(pin.id),
       lat: Number(pin.lat),
       lng: Number(pin.lng),
@@ -1035,16 +1182,24 @@ function buildJourneyPayload(name) {
       note: String(pin.note || ''),
       source: String(pin.source || 'manual')
     })),
-    path: state.path.map(node => ({
+    path: fresh ? [] : state.path.map(node => ({
       lat: Number(node.lat),
       lng: Number(node.lng),
       label: String(node.label || '')
     })),
-    routeDirty: !!state.routeDirty,
-    selectedPinId: state.selectedPinId || null,
-    countryName: String(ui.countryName?.value || ''),
-    currentCountryKey: String(state.currentCountryKey || ''),
-    renderSettings: getRenderSettingsSnapshot()
+    routeDirty: !fresh && !!state.routeDirty,
+    selectedPinId: fresh ? null : state.selectedPinId || null,
+    countryName: fresh ? '' : String(ui.countryName?.value || ''),
+    currentCountryKey: fresh ? '' : String(state.currentCountryKey || ''),
+    renderSettings: fresh
+      ? {
+          ...renderSettings,
+          mapProjection: 'flat',
+          geoWindow: { ...GLOBAL_GEO_WINDOW },
+          camera: { ...GLOBAL_CAMERA },
+          controls: { ...renderSettings.controls, ...PIN_PLACEMENT_DEFAULT }
+        }
+      : renderSettings
   };
 }
 
@@ -1059,11 +1214,62 @@ function buildJourneyFilePayload(name) {
 
 function normalizeImportedJourneyPayload(payload) {
   if (!payload || typeof payload !== 'object') throw new Error('JSON file is empty or invalid.');
-  const root = payload.kind === 'trekulate-journey' ? payload.journey : payload;
+  if (Array.isArray(payload.timelineObjects) || Array.isArray(payload.locations)) {
+    throw new Error('This older Google Takeout format is unsupported. Use a Google Maps Timeline device export in Timeline Browser.');
+  }
+  if (payload.kind === 'timeline-browser-collection' || Array.isArray(payload.semanticSegments) || Array.isArray(payload)) {
+    throw new Error('For a Google Timeline device export or Timeline Browser collection, select the trip in Timeline Browser and use Export to TREKULATE. Then import the resulting trek JSON file.');
+  }
+  const isPortable = payload.kind === 'trekulate-journey';
+  if (isPortable && payload.version !== 1) throw new Error('Unsupported trek file version.');
+  const root = isPortable ? payload.journey : payload;
   if (!root || typeof root !== 'object') throw new Error('Journey payload missing.');
   if (!Array.isArray(root.pins)) throw new Error('Journey file is missing a pin list.');
+  const hasCoordinates = point => point && [point.lat, point.lng].every(value =>
+    typeof value === 'number' || (typeof value === 'string' && value.trim() !== '')
+  ) && isValidLatLng(Number(point.lat), Number(point.lng));
+  if (!root.pins.every(hasCoordinates)) throw new Error('Journey file contains invalid pin coordinates.');
+  if (root.path != null && (!Array.isArray(root.path) || !root.path.every(hasCoordinates))) {
+    throw new Error('Journey file contains invalid route coordinates.');
+  }
+  const isScalar = value => value == null || ['string', 'number', 'boolean'].includes(typeof value);
+  if (!root.pins.every(pin => ['id', 'label', 'timestamp', 'note', 'source'].every(key => isScalar(pin[key]))) ||
+      root.path?.some(point => !isScalar(point.label)) ||
+      !['name', 'id', 'countryName', 'currentCountryKey', 'createdAt'].every(key => isScalar(root[key]))) {
+    throw new Error('Journey file contains invalid pin or trek details.');
+  }
+  const settings = root.renderSettings;
+  const isRecord = value => value && typeof value === 'object' && !Array.isArray(value);
+  if (settings != null && (!isRecord(settings) ||
+      ['geoWindow', 'camera', 'topography', 'layerVisible', 'controls'].some(key => settings[key] != null &&
+        (!isRecord(settings[key]) || !Object.values(settings[key]).every(isScalar))))) {
+    throw new Error('Journey file contains invalid render settings.');
+  }
+  const validPinId = id => Number.isSafeInteger(id) && id > 0;
+  const reservedIds = new Set(root.pins.map(pin => Number(pin.id)).filter(validPinId));
+  const seenIds = new Set();
+  let nextId = 1;
+  const pins = root.pins.map(pin => {
+    let id = Number(pin.id);
+    if (!validPinId(id) || seenIds.has(id)) {
+      while (reservedIds.has(nextId)) nextId += 1;
+      id = nextId++;
+    }
+    seenIds.add(id);
+    return { ...pin, id };
+  });
+  const importedTimeline = root.pins.length > 0 && root.pins.every(pin => pin.source === 'google-timeline');
+  const renderSettings = importedTimeline
+    ? {
+        geoWindow: { manual: false },
+        timelineMode: timestampRange(root.pins) ? 'timestamp' : 'uniform',
+        ...root.renderSettings
+      }
+    : root.renderSettings;
   return {
     ...root,
+    pins,
+    renderSettings,
     id: String(root.id || `journey_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`),
     name: String(root.name || suggestJourneyName()).trim() || suggestJourneyName()
   };
@@ -1097,22 +1303,23 @@ function applyRenderSettingsSnapshot(snapshot = {}) {
   state.mapProjection = snapshot.mapProjection === 'globe' ? 'globe' : 'flat';
   if (ui.mapProjection) ui.mapProjection.value = state.mapProjection;
   syncProjectionButtons();
-  state.timelineMode = snapshot.timelineMode === 'time' ? 'time' : 'uniform';
+  state.timelineMode = ['timestamp', 'time'].includes(snapshot.timelineMode) ? 'timestamp' : 'uniform';
   updateTimelineModeButton();
 
+  state.geoWindow = { ...GLOBAL_GEO_WINDOW };
   if (snapshot.geoWindow) {
     state.geoWindow = {
-      ...state.geoWindow,
+      ...GLOBAL_GEO_WINDOW,
       centerLat: clamp(Number(snapshot.geoWindow.centerLat ?? state.geoWindow.centerLat), -85, 85),
       centerLng: clamp(Number(snapshot.geoWindow.centerLng ?? state.geoWindow.centerLng), -180, 180),
       spanDeg: clamp(Number(snapshot.geoWindow.spanDeg ?? state.geoWindow.spanDeg), 0.5, 360),
       fineScale: clamp(Number(snapshot.geoWindow.fineScale ?? state.geoWindow.fineScale), 0.2, 4),
       manual: !!snapshot.geoWindow.manual
     };
-    syncGeoWindowToUI();
   }
-
-  if (snapshot.camera) setCameraState(snapshot.camera, { skipRender: true });
+  syncGeoWindowToUI();
+  const defaultCamera = state.mapProjection === 'globe' ? GLOBAL_GLOBE_CAMERA : GLOBAL_CAMERA;
+  setCameraState({ ...defaultCamera, ...snapshot.camera }, { skipRender: true });
 
   state.outlineFilterMode = snapshot.outlineFilterMode === 'all' ? 'all' : 'mainland';
   if (ui.outlineMainlandOnly) ui.outlineMainlandOnly.value = state.outlineFilterMode;
@@ -1162,11 +1369,17 @@ function applyRenderSettingsSnapshot(snapshot = {}) {
     ['topoLineWidth', ui.topoLineWidth],
     ['topoHeightScale', ui.topoHeightScale]
   ].forEach(([key, el]) => setValue(el, controls[key]));
+  applyPinPlacementSettings(controls);
 
   resetLoadedTopographyData();
   syncLayerToggleButtons();
   syncTopographyQualityFromControls();
   updateTopographyScaleUI();
+}
+
+function getLocalCountryOutline(countryName) {
+  const key = normalizeCountryKey(countryName);
+  return getCachedOutlineEntry(countryName) || state.globalBaseline.entries.find(entry => entry.key === key);
 }
 
 function restoreOutlineForJourney(countryName) {
@@ -1180,11 +1393,11 @@ function restoreOutlineForJourney(countryName) {
     populateOutlineSegmentSelect();
     return;
   }
-  const cached = getCachedOutlineEntry(trimmed);
+  const cached = getLocalCountryOutline(trimmed);
   if (cached?.raw?.length) {
     state.currentCountryKey = normalizeCountryKey(trimmed);
     state.countryOutlineRaw = sanitizeOutlinePath(cached.raw, 5000);
-    applyCountryOutlineFilter();
+    applyCountryOutlineFilter({ preserveGeoWindow: true });
     return;
   }
   state.currentCountryKey = '';
@@ -1198,6 +1411,8 @@ function restoreOutlineForJourney(countryName) {
 function applyJourneyPayload(journey, options = {}) {
   const { silent = false } = options;
   if (!journey) return;
+  state.checkedPinIds.clear();
+  state.journeyWorkspaceRevision += 1;
   state.currentJourneyId = journey.id || '';
   if (ui.journeyName) ui.journeyName.value = journey.name || '';
   if (ui.countryName) ui.countryName.value = journey.countryName || '';
@@ -1211,7 +1426,7 @@ function applyJourneyPayload(journey, options = {}) {
     note: String(pin.note || ''),
     source: String(pin.source || 'manual')
   })).filter(pin => isValidLatLng(pin.lat, pin.lng)) : [];
-  state.nextPinId = Math.max(1, ...state.pins.map(pin => Number(pin.id) || 0)) + 1;
+  state.nextPinId = state.pins.reduce((max, pin) => Math.max(max, Number(pin.id) || 0), 1) + 1;
   state.path = Array.isArray(journey.path) && journey.path.length
     ? journey.path.map(node => ({ lat: Number(node.lat), lng: Number(node.lng), label: String(node.label || '') })).filter(isValidGeoPoint)
     : state.pins.map(pin => ({ lat: pin.lat, lng: pin.lng, label: pin.label }));
@@ -1224,9 +1439,15 @@ function applyJourneyPayload(journey, options = {}) {
   if (ui.timeline) ui.timeline.value = '0';
   updatePlayPauseLabel();
 
-  applyRenderSettingsSnapshot(journey.renderSettings || {});
+  const snapshot = journey.renderSettings || {};
+  applyRenderSettingsSnapshot(snapshot);
   restoreOutlineForJourney(journey.countryName || journey.currentCountryKey || '');
-  updateBounds();
+  const savedWindow = snapshot.geoWindow;
+  const hasSavedWindow = savedWindow?.manual ||
+    [savedWindow?.centerLat, savedWindow?.centerLng, savedWindow?.spanDeg]
+      .every(value => value != null && value !== '' && Number.isFinite(Number(value)));
+  updateBounds({ preserveGeoWindow: !!hasSavedWindow });
+  if (state.pins.length && !hasSavedWindow && state.mapProjection === 'globe') frameGlobe();
   refreshPinList();
   rebuildTimelineAnchors();
   updateRawView();
@@ -1235,16 +1456,23 @@ function applyJourneyPayload(journey, options = {}) {
   markJourneyDirty(false);
   syncActionAvailability();
   if (!silent) {
-    toast(`Loaded ${journey.name}`, 'ok');
     setStatus(`Loaded journey ${journey.name}.`, 'Journey', 'success');
   }
   requestRender();
 }
 
 function createNewJourneyWorkspace() {
+  state.checkedPinIds.clear();
+  state.journeyWorkspaceRevision += 1;
   state.currentJourneyId = '';
+  state.nextPinId = 1;
   state.pins = [];
   state.path = [];
+  state.geoWindow = { ...GLOBAL_GEO_WINDOW };
+  state.mapProjection = 'flat';
+  ui.mapProjection.value = 'flat';
+  syncProjectionButtons();
+  setCameraState(GLOBAL_CAMERA, { skipRender: true });
   state.countryOutline = [];
   state.countryOutlineRaw = [];
   state.currentCountryKey = '';
@@ -1257,6 +1485,7 @@ function createNewJourneyWorkspace() {
   state.timelineAnchors = [];
   state.metadataDirty = false;
   state.metadataSnapshot = null;
+  applyPinPlacementSettings(PIN_PLACEMENT_DEFAULT);
   resetLoadedTopographyData();
   if (ui.pinData) ui.pinData.value = '';
   if (ui.countryName) ui.countryName.value = '';
@@ -1269,17 +1498,15 @@ function createNewJourneyWorkspace() {
   updateDebugView();
   markStaticDirty();
   if (ui.journeyName) ui.journeyName.value = suggestJourneyName();
-  markJourneyDirty(true);
+  markJourneyDirty(false);
   syncActionAvailability();
-  setStatus('Started a new journey workspace.', 'Journey', 'info');
-  toast('New journey workspace', 'ok');
+  setPinImportStatus('Ready.');
   requestRender();
 }
 
 ({
   listJourneyEntries,
   suggestJourneyName,
-  persistJourneysToStorage,
   loadJourneysFromStorage,
   renderJourneyList,
   syncJourneyUI,
@@ -1308,10 +1535,13 @@ function createNewJourneyWorkspace() {
   buildJourneyFilePayload,
   normalizeImportedJourneyPayload,
   applyJourneyPayload,
+  focusImportedTrek: () => {
+    setActiveTab('mapping');
+    (ui.pinTableBody.querySelector('.pin-select') || ui.pinData).focus();
+  },
   createNewJourneyWorkspace,
   markJourneyDirty,
   updateRawView,
-  toast,
   setStatus,
   confirmAction
   });
@@ -1325,7 +1555,6 @@ function bindJourneyDirtyTracking() {
     ui.geoCenterLng,
     ui.geoSpanDeg,
     ui.geoFineScale,
-    ui.mapProjection,
     ui.topoQuality,
     ui.topoResolution,
     ui.topoContours,
@@ -1342,6 +1571,9 @@ function bindJourneyDirtyTracking() {
     ui.pinColor,
     ui.pinLabelColor,
     ui.pinSize,
+    ui.pinReference,
+    ui.pinHeight,
+    ui.pinOffset,
     ui.geoGridColor,
     ui.geoGridOpacity,
     ui.geoGridWidth,
@@ -1389,7 +1621,6 @@ function ensureNetworkContext(taskName = 'network request') {
   const msg = `Cannot run ${taskName} from file://. Start a local server (python -m http.server 8080), then open http://localhost:8080/.`;
   setStatus(msg);
   setTopoStatus(msg);
-  toast(msg, 'warn', 3500);
   return false;
 }
 
@@ -1518,7 +1749,7 @@ function centerOnSelectedOutlineSegment() {
   setStatus(`Centered landmass #${idx + 1}.`);
 }
 
-function applyCountryOutlineFilter() {
+function applyCountryOutlineFilter({ preserveGeoWindow = state.pins.length > 0 || state.path.length > 0 } = {}) {
   const segments = splitOutlineSegments(state.countryOutlineRaw);
   state.outlineSegmentsMeta = [];
   resetTopographyContourGeometry();
@@ -1561,7 +1792,7 @@ function applyCountryOutlineFilter() {
     if (i < chosen.length - 1) merged.push(null);
   });
   state.countryOutline = downsampleOutlinePath(merged, 1700);
-  updateBounds();
+  updateBounds({ preserveGeoWindow });
   updateRawView();
   updateDebugView();
   requestRender();
@@ -1730,7 +1961,7 @@ function setupCollapsibleGroups() {
     toggle.title = collapsed ? 'Expand section' : 'Collapse section';
   };
 
-  const groups = Array.from(document.querySelectorAll('.group'));
+  const groups = Array.from(document.querySelectorAll('.group:not(#trekStart, #trekDraft)'));
   for (const group of groups) {
     let head = group.querySelector(':scope > .group-head');
     if (!head) {
@@ -1745,7 +1976,7 @@ function setupCollapsibleGroups() {
     const toggle = document.createElement('button');
     toggle.type = 'button';
     toggle.className = 'group-icon-btn group-toggle';
-    toggle.setAttribute('aria-label', 'Collapse or expand section');
+    toggle.setAttribute('aria-label', head.querySelector('h3')?.textContent?.trim() || 'Section');
     toggle.innerHTML = '<i class="iconoir-nav-arrow-down group-chevron" aria-hidden="true"></i>';
     const storageKey = collapseKeyForGroup(group);
     const stored = localStorage.getItem(storageKey);
@@ -1903,6 +2134,7 @@ function setActiveTab(tabName) {
   ui.tabButtons.forEach(btn => {
     const active = btn.dataset.tab === tabName;
     btn.setAttribute('aria-selected', String(active));
+    btn.tabIndex = active ? 0 : -1;
     btn.classList.toggle('is-active', active);
   });
   ui.tabPanels.forEach(panel => {
@@ -1919,6 +2151,22 @@ function refreshDebugIfVisible() {
 function setupTabs() {
   ui.tabButtons.forEach(btn => {
     btn.addEventListener('click', () => setActiveTab(btn.dataset.tab));
+    btn.addEventListener('keydown', event => {
+      const tabs = ui.tabButtons.filter(tab => !tab.hidden);
+      const index = tabs.indexOf(btn);
+      let nextIndex;
+      switch (event.key) {
+        case 'ArrowUp': nextIndex = (index - 1 + tabs.length) % tabs.length; break;
+        case 'ArrowDown': nextIndex = (index + 1) % tabs.length; break;
+        case 'Home': nextIndex = 0; break;
+        case 'End': nextIndex = tabs.length - 1; break;
+        default: return;
+      }
+      event.preventDefault();
+      const next = tabs[nextIndex];
+      setActiveTab(next.dataset.tab);
+      next.focus();
+    });
   });
   setActiveTab('mapping');
 }
@@ -1928,6 +2176,7 @@ function updatePlayPauseLabel() {
     ? '<i class="iconoir-pause-solid" aria-hidden="true"></i>'
     : '<i class="iconoir-play-solid" aria-hidden="true"></i>';
   ui.playPause.title = state.playing ? 'Pause' : 'Play';
+  ui.playPause.setAttribute('aria-label', ui.playPause.title);
 }
 
 function parsePinTimestamp(pin) {
@@ -1959,11 +2208,14 @@ function computePinRouteProgresses() {
   });
 }
 
-function isStrictlyIncreasing(values) {
-  for (let i = 1; i < values.length; i++) {
-    if (!(values[i] > values[i - 1])) return false;
+function timestampRange(pins) {
+  const values = pins.map(parsePinTimestamp);
+  const first = values[0];
+  const duration = values.at(-1) - first;
+  if (!(duration > 0) || !values.every((value, i) => value !== null && (!i || value >= values[i - 1]))) {
+    return null;
   }
-  return true;
+  return { values, first, duration };
 }
 
 function rebuildTimelineAnchors(options = {}) {
@@ -1976,32 +2228,14 @@ function rebuildTimelineAnchors(options = {}) {
   }
 
   const routeProgresses = computePinRouteProgresses();
-  let timelineProgresses = [];
-  let usedTimestampMode = false;
-
-  if (state.timelineMode === 'timestamp') {
-    const values = state.pins.map(parsePinTimestamp);
-    const valid = values.filter(v => v !== null);
-    if (valid.length === count) {
-      const min = Math.min(...valid);
-      const max = Math.max(...valid);
-      if (max > min) {
-        timelineProgresses = values.map(v => (v - min) / (max - min));
-        if (isStrictlyIncreasing(timelineProgresses)) {
-          usedTimestampMode = true;
-        }
-      }
-    }
-    if (!usedTimestampMode) {
-      if (!silent) {
-        toast('Timestamp mode requires valid increasing pin timestamps', 'warn');
-        setStatus('Timestamp mode fallback: using uniform spacing.');
-      }
-      timelineProgresses = state.pins.map((_, i) => (count === 1 ? 0 : i / (count - 1)));
-    }
-  } else {
-    timelineProgresses = state.pins.map((_, i) => (count === 1 ? 0 : i / (count - 1)));
+  const useTimestamps = state.timelineMode === 'timestamp';
+  const timing = useTimestamps ? timestampRange(state.pins) : null;
+  if (useTimestamps && !timing && !silent) {
+    setStatus('Timestamp mode fallback: using uniform spacing.');
   }
+  const timelineProgresses = timing
+    ? timing.values.map(value => (value - timing.first) / timing.duration)
+    : state.pins.map((_, i) => (count === 1 ? 0 : i / (count - 1)));
 
   state.timelineAnchors = state.pins.map((pin, i) => ({
     id: pin.id,
@@ -2054,6 +2288,10 @@ function updateTimelinePlayhead() {
   if (!ui.timelinePlayhead) return;
   const t = clamp(state.progress, 0, 1);
   ui.timelinePlayhead.style.left = `${t * 100}%`;
+  const position = `${Math.round(t * 100)}%`;
+  if (ui.timeline.getAttribute('aria-valuetext') !== position) {
+    ui.timeline.setAttribute('aria-valuetext', position);
+  }
 }
 
 function renderTimelineMarkers() {
@@ -2065,7 +2303,9 @@ function renderTimelineMarkers() {
     marker.className = 'timeline-marker';
     marker.style.left = `${clamp(anchor.t, 0, 1) * 100}%`;
     marker.dataset.t = String(anchor.t);
-    marker.title = anchor.label;
+    const label = anchor.label || `Pin ${anchor.id}`;
+    marker.title = label;
+    marker.setAttribute('aria-label', `Jump to ${label}`);
     marker.addEventListener('click', () => {
       state.progress = clamp(anchor.t, 0, 1);
       ui.timeline.value = String(Math.floor(state.progress * 1000));
@@ -2172,7 +2412,6 @@ function parsePinLine(line, i) {
     return {
       ok: true,
       pin: {
-        id: state.nextPinId++,
         lat: coords.lat,
         lng: coords.lng,
         label: inferMapsLabel(line, fallbackLabel),
@@ -2191,7 +2430,6 @@ function parsePinLine(line, i) {
   return {
     ok: true,
     pin: {
-      id: state.nextPinId++,
       lat,
       lng,
       label: (parts[2] || fallbackLabel).slice(0, 24),
@@ -2246,7 +2484,6 @@ async function geocodeAddressToPin(line, i) {
     const lng = Number(item?.lon);
     if (!isValidLatLng(lat, lng)) return null;
     return {
-      id: state.nextPinId++,
       lat,
       lng,
       label: (item?.display_name?.split(',')?.[0] || `PIN-${i + 1}`).slice(0, 24),
@@ -2273,10 +2510,14 @@ function parsePins(raw) {
 
 function updateBounds(options = {}) {
   const { preserveGeoWindow = false } = options;
+  queueTripCountryContext();
   const all = [...state.pins, ...state.path, ...state.countryOutline];
   if (!all.length) {
     state.bounds = { minLat: 0, maxLat: 1, minLng: 0, maxLng: 1 };
-    if (!state.geoWindow.manual && !preserveGeoWindow && getMapProjectionMode() !== 'globe') fitGeoWindowToBounds();
+    if (!state.geoWindow.manual && !preserveGeoWindow) {
+      const spanDeg = getMapProjectionMode() === 'globe' ? 180 : 360;
+      setGeoWindow({ ...GLOBAL_GEO_WINDOW, spanDeg }, { manual: false });
+    }
     return;
   }
   let minLat = Infinity;
@@ -2306,6 +2547,24 @@ function updateBounds(options = {}) {
   if (!state.geoWindow.manual && !preserveGeoWindow && getMapProjectionMode() !== 'globe') fitGeoWindowToBounds();
   markStaticDirty();
   refreshDebugIfVisible();
+}
+
+function frameGlobe() {
+  const { minLat, maxLat, minLng, maxLng } = state.bounds;
+  let centerLng = (minLng + maxLng) / 2;
+  if (state.pins.length) {
+    const longitudes = state.pins.map(pin => pin.lng).sort((a, b) => a - b);
+    let largestGap = 0;
+    for (let i = 0; i < longitudes.length; i++) {
+      const next = longitudes[i + 1] ?? longitudes[0] + 360;
+      const gap = next - longitudes[i];
+      if (gap <= largestGap) continue;
+      largestGap = gap;
+      // Fit the occupied arc by excluding the largest empty gap.
+      centerLng = wrapLongitude(next + (360 - gap) / 2);
+    }
+  }
+  setGeoWindow({ centerLat: (minLat + maxLat) / 2, centerLng, spanDeg: 180 }, { manual: false });
 }
 
 function fitGeoWindowToBounds() {
@@ -2389,18 +2648,21 @@ function mapToWorld(lat, lng) {
   return { x, z };
 }
 
-function mapToScene(lat, lng, y = 0) {
-  const cacheKey = buildGeoCacheKey();
-  if (state.geoCache.key !== cacheKey) {
-    state.geoCache.key = cacheKey;
-    state.geoCache.map.clear();
-  }
+function mapToScene(lat, lng, y = 0, useCache = true) {
   const latNum = clamp(Number(lat), -89.999, 89.999);
   const lngNum = wrapLongitude(Number(lng));
   const yNum = Number(y) || 0;
-  const entryKey = `${latNum.toFixed(5)}|${lngNum.toFixed(5)}|${yNum.toFixed(4)}`;
-  const cached = state.geoCache.map.get(entryKey);
-  if (cached) return cached;
+  let entryKey;
+  if (useCache) {
+    const cacheKey = buildGeoCacheKey();
+    if (state.geoCache.key !== cacheKey) {
+      state.geoCache.key = cacheKey;
+      state.geoCache.map.clear();
+    }
+    entryKey = `${latNum.toFixed(5)}|${lngNum.toFixed(5)}|${yNum.toFixed(4)}`;
+    const cached = state.geoCache.map.get(entryKey);
+    if (cached) return cached;
+  }
 
   let scene = null;
   if (getMapProjectionMode() === 'flat') {
@@ -2429,8 +2691,10 @@ function mapToScene(lat, lng, y = 0) {
     const z1 = y0 * s + z0 * c;
     scene = { x: x0, y: y1, z: z1 };
   }
-  if (state.geoCache.map.size > 20000) state.geoCache.map.clear();
-  state.geoCache.map.set(entryKey, scene);
+  if (useCache) {
+    if (state.geoCache.map.size > 20000) state.geoCache.map.clear();
+    state.geoCache.map.set(entryKey, scene);
+  }
   return scene;
 }
 
@@ -2476,12 +2740,13 @@ function project(x, y, z, cam) {
   return { x: cx + rx, y: cy + ry, z: z2 };
 }
 
-function projectWithDepth(x, y, z, cam) {
+function projectWithDepth(x, y, z, cam, frontOnly = false) {
   const x1 = x * cam.cy + z * cam.sy;
   const z1 = -x * cam.sy + z * cam.cy;
   const yShifted = y - cam.focusY;
   const y2 = yShifted * cam.cx - z1 * cam.sx;
   const zCam = yShifted * cam.sx + z1 * cam.cx;
+  if (frontOnly && zCam > 0) return null;
   const z2 = zCam + cam.zoom;
   const persp = (cam.lensFactor * cam.focalNorm) / Math.max(CAMERA_NEAR_CLIP, z2);
   const scale = state.dims.w * 0.38;
@@ -2863,8 +3128,7 @@ function resetTopographyWireGeometry() {
       makeGridAxis,
       idbGet,
       idbSet,
-      setTopoStatus,
-      toast
+      setTopoStatus
     }
   });
 })());
@@ -2889,23 +3153,62 @@ function getTopographyClipSignature(polygons) {
   ].join('|');
 }
 
+function isRaisedTerrain(mode) {
+  return mode === 'contour3d' || mode === 'wireframe3d' || mode === 'hybrid3d';
+}
+
+function terrainSceneOffset(levelNorm, scale, globe) {
+  return levelNorm * scale * (globe ? 0.32 : -1);
+}
+
+function sampleTopographyAxis(axis, coordinate) {
+  const last = axis.length - 1;
+  if (last < 1) return null;
+  const position = (coordinate - axis[0]) / (axis[last] - axis[0]);
+  if (!Number.isFinite(position) || position < 0 || position > 1) return null;
+  const index = position * last;
+  const start = Math.min(last - 1, Math.floor(index));
+  return { start, fraction: index - start };
+}
+
+function getPinTerrainOffset(pin, scale, globe) {
+  const topo = state.topography;
+  if (!topo.loaded || !isRaisedTerrain(topo.mode) || topo.max <= topo.min) return 0;
+  // Topography payloads use regular latitude and longitude axes.
+  const row = sampleTopographyAxis(topo.latList, pin.lat);
+  const column = sampleTopographyAxis(topo.lngList, pin.lng);
+  if (!row || !column) return 0;
+  const sampleRow = index => {
+    const a = topo.values[index]?.[column.start];
+    const b = topo.values[index]?.[column.start + 1];
+    return a + (b - a) * column.fraction;
+  };
+  const a = sampleRow(row.start);
+  const b = sampleRow(row.start + 1);
+  const levelNorm = (a + (b - a) * row.fraction - topo.min) / (topo.max - topo.min);
+  return Number.isFinite(levelNorm) ? terrainSceneOffset(clamp(levelNorm, 0, 1), scale, globe) : 0;
+}
+
 function projectTopographyPoint(point, cam, topoHeightScale, mode) {
-  const mode3d = mode === 'contour3d' || mode === 'wireframe3d' || mode === 'hybrid3d';
-  if (getMapProjectionMode() === 'globe') {
-    const radial = mode3d ? point.levelNorm * topoHeightScale * 0.32 : 0;
-    const w = geoToCameraWorld(point.lat, point.lng, radial);
-    return project(w.x, w.y, w.z, cam);
-  }
-  const w = geoToCameraWorld(point.lat, point.lng, 0);
-  const y = mode3d ? -point.levelNorm * topoHeightScale : 0;
-  return project(w.x, y, w.z, cam);
+  const globe = getMapProjectionMode() === 'globe';
+  const offset = isRaisedTerrain(mode) ? terrainSceneOffset(point.levelNorm, topoHeightScale, globe) : 0;
+  const w = geoToCameraWorld(point.lat, point.lng, offset);
+  return project(w.x, w.y, w.z, cam);
 }
 
 function refreshPinList() {
   if (!ui.pinTableBody) return;
-  ui.pinTableBody.innerHTML = '';
+  const focusedPin = document.activeElement?.closest('.pin-row')?.dataset.pinId;
+  const pinIds = new Set(state.pins.map(pin => pin.id));
+  for (const id of state.checkedPinIds) {
+    if (!pinIds.has(id)) state.checkedPinIds.delete(id);
+  }
+  ui.pinTableBody.replaceChildren();
+  syncPinBatch();
   if (!state.pins.length) {
     state.selectedPinId = null;
+    state.metadataDirty = false;
+    state.metadataSnapshot = null;
     ui.pinLabel.value = '';
     ui.pinTimestamp.value = '';
     ui.pinNote.value = '';
@@ -2914,8 +3217,9 @@ function refreshPinList() {
     ui.cancelPinMeta.disabled = true;
     ui.deletePin.disabled = true;
     const row = document.createElement('tr');
-    row.innerHTML = '<td class="pin-empty" colspan="4">No pins loaded.</td>';
+    row.innerHTML = '<td class="pin-empty" colspan="5">No pins loaded.</td>';
     ui.pinTableBody.appendChild(row);
+    if (focusedPin) ui.pinListGroup.querySelector('.group-toggle')?.focus();
     syncActionAvailability();
     return;
   }
@@ -2924,32 +3228,163 @@ function refreshPinList() {
     state.selectedPinId = state.pins[0].id;
   }
 
+  const rows = document.createDocumentFragment();
   for (const pin of state.pins) {
     const row = document.createElement('tr');
     row.className = `pin-row${pin.id === state.selectedPinId ? ' is-selected' : ''}`;
     row.dataset.pinId = String(pin.id);
     const labelCell = document.createElement('td');
     labelCell.title = pin.label;
-    labelCell.textContent = pin.label;
+    const selectPin = document.createElement('button');
+    selectPin.type = 'button';
+    selectPin.className = 'pin-select';
+    selectPin.textContent = pin.label || `Pin ${pin.id}`;
+    labelCell.appendChild(selectPin);
     const latCell = document.createElement('td');
     latCell.title = pin.lat.toFixed(6);
     latCell.textContent = pin.lat.toFixed(4);
     const lngCell = document.createElement('td');
     lngCell.title = pin.lng.toFixed(6);
     lngCell.textContent = pin.lng.toFixed(4);
-    const src = pin.source || 'manual';
-    const srcCell = document.createElement('td');
-    srcCell.title = src;
-    srcCell.textContent = src.replace('google-maps-link', 'google');
-    row.append(labelCell, latCell, lngCell, srcCell);
-    row.addEventListener('click', () => {
+    const checkCell = document.createElement('td');
+    const check = document.createElement('input');
+    check.type = 'checkbox';
+    check.className = 'pin-check';
+    check.checked = state.checkedPinIds.has(pin.id);
+    checkCell.appendChild(check);
+    check.addEventListener('change', () => {
+      if (check.checked) state.checkedPinIds.add(pin.id);
+      else state.checkedPinIds.delete(pin.id);
+      syncPinBatch();
+    });
+    const editCell = document.createElement('td');
+    const rename = document.createElement('button');
+    rename.type = 'button';
+    rename.className = 'ds-btn ds-btn-sm pin-rename';
+    rename.textContent = 'Rename';
+    editCell.appendChild(rename);
+    const updateLabel = () => {
+      const label = pin.label || `Pin ${pin.id}`;
+      selectPin.textContent = label;
+      labelCell.title = label;
+      check.setAttribute('aria-label', `Select ${label}`);
+      rename.setAttribute('aria-label', `Rename ${label}`);
+    };
+    updateLabel();
+    rename.addEventListener('click', () => renamePinInline(pin, selectPin, rename, updateLabel));
+    row.append(checkCell, labelCell, latCell, lngCell, editCell);
+    row.addEventListener('click', event => {
+      if (event.target.closest('input, .pin-rename') || state.selectedPinId === pin.id || !canChangePins()) return;
       state.selectedPinId = pin.id;
       syncMetadataEditor();
     });
-    ui.pinTableBody.appendChild(row);
+    rows.appendChild(row);
   }
+  ui.pinTableBody.appendChild(rows);
   syncMetadataEditor();
+  if (focusedPin) {
+    const previousRow = Array.from(ui.pinTableBody.rows).find(row => row.dataset.pinId === focusedPin);
+    (previousRow?.querySelector('.pin-select') || ui.pinTableBody.querySelector('.is-selected .pin-select'))?.focus();
+  }
   syncActionAvailability();
+}
+
+function canChangePins() {
+  if (!state.metadataDirty) return true;
+  setStatus('Save or cancel the pin details before changing pins.', 'Pins', 'warn');
+  ui.pinDetails.open = true;
+  return false;
+}
+
+function renamePinInline(pin, selectPin, rename, updateLabel) {
+  if (!canChangePins()) return;
+  const input = document.createElement('input');
+  input.className = 'ds-input pin-inline-label';
+  input.value = pin.label || '';
+  input.maxLength = 24;
+  input.setAttribute('aria-label', 'Pin label');
+  selectPin.replaceWith(input);
+  rename.disabled = true;
+  input.focus();
+  input.select();
+  let finished = false;
+  function finish(save, focus) {
+    if (finished || !input.isConnected) return;
+    const label = input.value.trim();
+    if (save && !label) {
+      input.setCustomValidity('Enter a pin label.');
+      input.reportValidity();
+      return;
+    }
+    finished = true;
+    input.replaceWith(selectPin);
+    rename.disabled = false;
+    if (save && label !== pin.label) {
+      pin.label = label;
+      updateLabel();
+      if (pin.id === state.selectedPinId) syncMetadataEditor();
+      rebuildTimelineAnchors();
+      updateRawView();
+      markJourneyDirty(true);
+      setStatus(`Renamed pin to ${label}.`, 'Pins', 'success');
+      requestRender();
+    }
+    if (focus) rename.focus();
+  }
+  input.addEventListener('input', () => input.setCustomValidity(''));
+  input.addEventListener('keydown', event => {
+    if (event.key !== 'Enter' && event.key !== 'Escape') return;
+    event.preventDefault();
+    finish(event.key === 'Enter', true);
+  });
+  input.addEventListener('blur', () => finish(false, false));
+}
+
+function syncPinBatch() {
+  const count = state.checkedPinIds.size;
+  const summary = `${count} selected`;
+  if (ui.pinBatchCount.textContent !== summary) ui.pinBatchCount.textContent = summary;
+  ui.fitCheckedPins.disabled = !count;
+  ui.deleteCheckedPins.disabled = !count;
+  ui.checkAllPins.disabled = !state.pins.length;
+  ui.checkAllPins.checked = count > 0 && count === state.pins.length;
+  ui.checkAllPins.indeterminate = count > 0 && count < state.pins.length;
+}
+
+function fitCheckedPins() {
+  const pins = state.pins.filter(pin => state.checkedPinIds.has(pin.id));
+  if (!pins.length) return;
+  const lat = pins.map(pin => pin.lat);
+  const lng = pins.map(pin => pin.lng);
+  const minLat = Math.min(...lat);
+  const maxLat = Math.max(...lat);
+  const minLng = Math.min(...lng);
+  const maxLng = Math.max(...lng);
+  const globe = getMapProjectionMode() === 'globe';
+  const centerLat = (minLat + maxLat) / 2;
+  const centerLng = (minLng + maxLng) / 2;
+  const spanDeg = Math.max(0.5, (maxLat - minLat) * 1.35, (maxLng - minLng) * 1.35);
+  setGeoWindow({ centerLat, centerLng, ...(globe ? {} : { spanDeg, fineScale: 1 }) });
+  setCameraState(globe
+    ? { yaw: 0, pitch: 0, roll: 0, zoom: 3.6, focusX: 0, focusZ: 0 }
+    : { ...CAMERA_DEFAULT });
+  markJourneyDirty(true);
+  setStatus(`Fitted ${pins.length} selected ${pins.length === 1 ? 'pin' : 'pins'}.`, 'Pins');
+}
+
+async function deleteCheckedPins() {
+  if (!state.checkedPinIds.size || !canChangePins()) return;
+  const ids = new Set(state.checkedPinIds);
+  const revision = state.journeyWorkspaceRevision;
+  const confirmed = await confirmAction({
+    title: 'Delete selected pins?',
+    message: `Remove ${ids.size} selected ${ids.size === 1 ? 'pin' : 'pins'} from this trek?`,
+    confirmLabel: 'Delete Selected',
+    danger: true
+  });
+  if (confirmed && revision === state.journeyWorkspaceRevision) {
+    removePins(ids, ui.deleteCheckedPins);
+  }
 }
 
 function getSelectedPin() {
@@ -2982,6 +3417,7 @@ function refreshPinListHighlight() {
   for (const el of ui.pinTableBody.querySelectorAll('.pin-row')) {
     const selected = Number(el.dataset.pinId) === state.selectedPinId;
     el.classList.toggle('is-selected', selected);
+    el.querySelector('.pin-select')?.setAttribute('aria-pressed', String(selected));
   }
 }
 
@@ -3009,13 +3445,13 @@ function saveMetadataFromEditor() {
   pin.timestamp = ui.pinTimestamp.value ? new Date(ui.pinTimestamp.value).toISOString() : '';
   pin.note = (ui.pinNote.value || '').slice(0, 180);
   state.metadataDirty = false;
+  if (document.activeElement === ui.savePinMeta) ui.pinLabel.focus();
   ui.savePinMeta.disabled = true;
   ui.cancelPinMeta.disabled = true;
   refreshPinList();
   updateRawView();
   rebuildTimelineAnchors();
   markJourneyDirty(true);
-  toast(`Saved ${pin.label}`, 'ok');
   setStatus(`Saved metadata for ${pin.label}.`);
   requestRender();
 }
@@ -3025,6 +3461,7 @@ function cancelMetadataChanges() {
   ui.pinLabel.value = state.metadataSnapshot.label;
   ui.pinTimestamp.value = state.metadataSnapshot.timestamp;
   ui.pinNote.value = state.metadataSnapshot.note;
+  if (document.activeElement === ui.cancelPinMeta) ui.pinLabel.focus();
   state.metadataDirty = false;
   ui.savePinMeta.disabled = true;
   ui.cancelPinMeta.disabled = true;
@@ -3034,28 +3471,30 @@ function cancelMetadataChanges() {
 function deleteSelectedPin() {
   const pin = getSelectedPin();
   if (!pin) return;
+  const revision = state.journeyWorkspaceRevision;
   confirmAction({
     title: 'Delete Pin?',
     message: `This removes "${pin.label}" from the current journey.`,
     confirmLabel: 'Delete Pin',
     danger: true
   }).then((ok) => {
-    if (ok) confirmDeletePin();
+    if (ok && revision === state.journeyWorkspaceRevision) removePins(new Set([pin.id]), ui.deletePin);
   });
 }
 
-function confirmDeletePin() {
-  const pin = getSelectedPin();
-  if (!pin) return;
-  state.pins = state.pins.filter(p => p.id !== pin.id);
-  state.path = state.pins.map(p => ({ lat: p.lat, lng: p.lng, label: p.label }));
-  markRouteDirty(`Deleted pin ${pin.label}.`);
-  updateBounds();
+function removePins(ids, opener) {
+  const restoreFocus = document.activeElement === opener;
+  const directPath = state.routeDirty && state.path.length === state.pins.length &&
+    state.path.every((point, i) => point.lat === state.pins[i].lat && point.lng === state.pins[i].lng);
+  state.pins = state.pins.filter(pin => !ids.has(pin.id));
+  if (directPath) state.path = state.pins.map(({ lat, lng, label }) => ({ lat, lng, label }));
+  markRouteDirty(`Deleted ${ids.size} ${ids.size === 1 ? 'pin' : 'pins'}.`);
+  updateBounds({ preserveGeoWindow: true });
   refreshPinList();
+  if (restoreFocus) (ui.pinTableBody.querySelector('.is-selected .pin-select') || ui.pinListGroup.querySelector('.group-toggle'))?.focus();
   rebuildTimelineAnchors();
   updateRawView();
   markJourneyDirty(true);
-  toast(`Deleted ${pin.label}`, 'warn');
   requestRender();
 }
 
@@ -3071,6 +3510,7 @@ function downsamplePath(coords, maxPoints = 700) {
 
 async function loadPinsFromUI(options = {}) {
   const { silent = false } = options;
+  const workspaceRevision = state.journeyWorkspaceRevision;
   const rawLines = ui.pinData.value.split('\n');
   const failed = [];
   const added = [];
@@ -3086,6 +3526,7 @@ async function loadPinsFromUI(options = {}) {
       let reason = parsed.reason || 'Could not parse row.';
       if (isGoogleMapsShortLink(line)) {
         const expanded = await resolveGoogleMapsShortLink(line);
+        if (workspaceRevision !== state.journeyWorkspaceRevision) return;
         if (expanded) {
           const expandedParsed = parsePinLine(expanded, i);
           if (expandedParsed.ok) {
@@ -3101,6 +3542,7 @@ async function loadPinsFromUI(options = {}) {
       }
       if (looksLikeAddress(line)) {
         const pin = await geocodeAddressToPin(line, i);
+        if (workspaceRevision !== state.journeyWorkspaceRevision) return;
         if (pin) {
           added.push(pin);
           recovered = true;
@@ -3116,31 +3558,34 @@ async function loadPinsFromUI(options = {}) {
     const failHint = failed.length ? ` First issue: ${failed[0].reason}` : '';
     setPinImportStatus(`No valid pin rows found.${failHint}`, 'error');
     setStatus(`No valid pin rows found.${failHint}`, 'Pins', 'error');
-    if (!silent) toast('No valid pins parsed', 'err');
     syncActionAvailability();
     return;
   }
 
+  const firstPins = state.pins.length === 0;
+  for (const pin of added) pin.id = state.nextPinId++;
   state.pins = [...state.pins, ...added];
   state.path = state.pins.map(p => ({ lat: p.lat, lng: p.lng, label: p.label }));
   state.progress = 0;
   ui.timeline.value = '0';
   state.selectedPinId = added[added.length - 1].id;
-  updateBounds();
+  updateBounds({ preserveGeoWindow: !firstPins });
+  if (firstPins && !state.geoWindow.manual && state.mapProjection === 'globe') {
+    setCameraState(GLOBAL_GLOBE_CAMERA, { skipRender: true });
+    frameGlobe();
+  }
   refreshPinList();
   rebuildTimelineAnchors();
-  markRouteDirty(`Added ${added.length} pin(s).`);
+  state.routeDirty = true;
   updateRawView();
   ui.pinData.value = failed.map(f => f.raw).join('\n');
   if (!silent) {
-    for (const pin of added) toast(`Added ${pin.label}`, 'ok');
-    if (failed.length) toast(`${failed.length} row(s) could not be parsed`, 'warn');
   }
   if (failed.length) {
     setPinImportStatus(`Added ${added.length} pin(s). ${failed.length} row(s) failed. First issue: ${failed[0].reason}`, 'warn');
     setStatus(`Added ${added.length} pin(s). ${failed.length} row(s) failed.`, 'Pins', 'warn');
   } else {
-    setPinImportStatus(`Added ${added.length} pin(s).`, 'success');
+    setPinImportStatus('', 'success');
     setStatus(`Added ${added.length} pin(s).`, 'Pins', 'success');
   }
   markJourneyDirty(true);
@@ -3172,17 +3617,18 @@ async function fetchRouteFromOSRM() {
   if (!ensureNetworkContext('route lookup')) return;
   setButtonBusy(ui.sampleRoute, true, 'Routing...');
   if (state.pins.length < 2) {
-    setStatus('Need at least 2 pins to build a route.');
-    toast('Add at least 2 pins first', 'warn');
+    setStatus('Add at least two pins to build a route.', 'Route', 'warn');
     setButtonBusy(ui.sampleRoute, false);
     return;
   }
-  const pairs = state.pins.map(p => `${p.lng},${p.lat}`).join(';');
+  const pins = state.pins;
+  const pairs = pins.map(p => `${p.lng},${p.lat}`).join(';');
   const url = `https://router.project-osrm.org/route/v1/driving/${pairs}?overview=full&geometries=geojson`;
   try {
     setStatus('Fetching route from OSRM...');
     const res = await fetch(url);
     const json = await res.json();
+    if (state.pins !== pins) return;
     const coords = json.routes?.[0]?.geometry?.coordinates;
     if (!coords || !coords.length) throw new Error('No route found');
     const sampled = downsamplePath(coords, 900);
@@ -3193,13 +3639,17 @@ async function fetchRouteFromOSRM() {
     updateBounds({ preserveGeoWindow: true });
     rebuildTimelineAnchors();
     setStatus(`Loaded route with ${state.path.length} path nodes.`);
-    toast('Route updated', 'ok');
     updateRawView();
     markJourneyDirty(true);
     requestRender();
   } catch (err) {
+    if (state.pins !== pins) return;
     console.error(err);
-    setStatus('Route lookup failed. Using direct pin path.');
+    if (state.path.length) {
+      setStatus('Route lookup failed. Keeping the current path.', 'Route', 'warn');
+      return;
+    }
+    setStatus('Route lookup failed. Using the direct pin path.', 'Route', 'warn');
     state.path = state.pins.map(p => ({ lat: p.lat, lng: p.lng, label: p.label }));
     state.routeDirty = true;
     updateBounds({ preserveGeoWindow: true });
@@ -3218,15 +3668,16 @@ async function fetchCountryOutline(name, options = {}) {
   if (!trimmed) return;
 
   if (!forceRefresh) {
-    const cached = getCachedOutlineEntry(trimmed);
+    const cached = getLocalCountryOutline(trimmed);
     if (cached?.raw?.length) {
+      if (!getCachedOutlineEntry(trimmed)) upsertOutlineCacheEntry(trimmed, cached.raw, cached.source);
       applyLoadedCountryOutline(trimmed, cached.raw, `cache/${cached.source || 'local'}`);
-      toast(`Loaded ${trimmed} from local cache`, 'ok', 1400);
       return;
     }
   }
 
   if (!ensureNetworkContext('country outline lookup')) return;
+  const workspaceRevision = state.journeyWorkspaceRevision;
   const busyBtn = forceRefresh ? ui.refreshCountry : ui.loadCountry;
   setButtonBusy(busyBtn, true, forceRefresh ? 'Refreshing...' : 'Loading...');
 
@@ -3234,7 +3685,9 @@ async function fetchCountryOutline(name, options = {}) {
     setStatus(`${forceRefresh ? 'Refreshing' : 'Fetching'} country outline for ${trimmed}...`);
     const nominatimUrl = `https://nominatim.openstreetmap.org/search?format=json&polygon_geojson=1&country=${encodeURIComponent(trimmed)}&limit=1`;
     const nominatimRes = await fetch(nominatimUrl, { headers: { 'Accept-Language': 'en' } });
+    if (workspaceRevision !== state.journeyWorkspaceRevision) return;
     const nominatimText = await nominatimRes.text();
+    if (workspaceRevision !== state.journeyWorkspaceRevision) return;
     let geo = null;
     try {
       geo = JSON.parse(nominatimText);
@@ -3267,7 +3720,9 @@ async function fetchCountryOutline(name, options = {}) {
           body: overpass,
           headers: { 'Content-Type': 'text/plain' }
         });
+        if (workspaceRevision !== state.journeyWorkspaceRevision) return;
         const text = await res.text();
+        if (workspaceRevision !== state.journeyWorkspaceRevision) return;
         let data = null;
         try {
           data = JSON.parse(text);
@@ -3293,15 +3748,16 @@ async function fetchCountryOutline(name, options = {}) {
         applyLoadedCountryOutline(trimmed, pts, 'Overpass');
         return;
       } catch (err) {
+        if (workspaceRevision !== state.journeyWorkspaceRevision) return;
         lastErr = err;
       }
     }
     throw lastErr || new Error('Country outline lookup failed');
   } catch (err) {
+    if (workspaceRevision !== state.journeyWorkspaceRevision) return;
     console.error(err);
     const reason = err?.message ? ` ${err.message}` : '';
     setStatus(`Country outline lookup failed for ${trimmed}.${reason}`);
-    toast('Country outline fetch failed', 'err');
   } finally {
     setButtonBusy(busyBtn, false);
   }
@@ -3338,6 +3794,7 @@ function getStaticLayerKey() {
     ui.terrainHeight.value,
     ui.terrainPattern?.value || '',
     ui.terrainDensity?.value || '',
+    state.uiLayout.showCanvasTexture ? 1 : 0,
     state.showGeoGrid ? 1 : 0,
     ui.geoGridColor?.value || '',
     ui.geoGridOpacity?.value || '',
@@ -3370,9 +3827,9 @@ function getStaticLayerKey() {
   ].join('|');
 }
 
-function rebuildStaticLayer(cam) {
+function rebuildStaticLayer(cam, fullDetail = false) {
   const layer = state.staticLayer;
-  const staticScale = getStaticLayerScale();
+  const staticScale = fullDetail ? 1 : getStaticLayerScale();
   const drawW = Math.max(1, Math.floor(state.dims.w * staticScale));
   const drawH = Math.max(1, Math.floor(state.dims.h * staticScale));
   layer.canvas.width = drawW;
@@ -3380,16 +3837,19 @@ function rebuildStaticLayer(cam) {
   const lctx = layer.ctx;
   lctx.setTransform(1, 0, 0, 1, 0, 0);
   lctx.clearRect(0, 0, drawW, drawH);
-  if (staticScale !== 1) lctx.scale(staticScale, staticScale);
+  // Match the integer backing buffer to the logical viewport on both axes.
+  lctx.scale(drawW / Math.max(1, state.dims.w), drawH / Math.max(1, state.dims.h));
 
-  lctx.fillStyle = ensureScanlinePattern() || cssVar('--tk-scanline', 'rgba(95, 215, 245, 0.04)');
-  lctx.fillRect(0, 0, state.dims.w, state.dims.h);
+  if (state.uiLayout.showCanvasTexture) {
+    lctx.fillStyle = ensureScanlinePattern() || cssVar('--tk-scanline', 'rgba(95, 215, 245, 0.04)');
+    lctx.fillRect(0, 0, state.dims.w, state.dims.h);
+  }
   drawTerrain(lctx, cam);
-  drawGeoGrid(lctx, cam);
-  drawTopographyContours(lctx, cam);
-  drawTopographyWireframe(lctx, cam);
-  drawWorldContextOutline(lctx, cam);
-  drawCountryOutline(lctx, cam);
+  drawGeoGrid(lctx, cam, fullDetail);
+  drawTopographyContours(lctx, cam, fullDetail);
+  drawTopographyWireframe(lctx, cam, fullDetail);
+  drawWorldContextOutline(lctx, cam, fullDetail);
+  drawCountryOutline(lctx, cam, fullDetail);
   state.perf.staticScale = staticScale;
 }
 
@@ -3403,14 +3863,14 @@ function requestRender() {
   requestAnimationFrame(render);
 }
 
-function render(now = 0) {
+function render(now = 0, fullDetail = false) {
   const frameStart = performance.now();
-  state.renderQueued = false;
+  if (!fullDetail) state.renderQueued = false;
   const interactionLod = isInteractionLodActive(now);
   const dt = Math.min(0.045, (now - state.lastFrame) / 1000 || 0);
-  state.lastFrame = now;
+  if (!fullDetail) state.lastFrame = now;
 
-  if (state.playing) {
+  if (state.playing && !fullDetail) {
     state.progress += dt * Number(ui.speed.value) * 0.2;
     if (state.progress >= 1) {
       state.progress = 1;
@@ -3422,9 +3882,9 @@ function render(now = 0) {
 
   const cam = getCameraCache();
   const key = getStaticLayerKey();
-  if (state.staticDirty || key !== state.staticLayer.key) {
+  if (fullDetail || state.staticDirty || key !== state.staticLayer.key) {
     const staticStart = performance.now();
-    rebuildStaticLayer(cam);
+    rebuildStaticLayer(cam, fullDetail);
     state.perf.staticMs = performance.now() - staticStart;
     state.staticLayer.key = key;
     state.staticDirty = false;
@@ -3433,14 +3893,14 @@ function render(now = 0) {
   ctx.clearRect(0, 0, state.dims.w, state.dims.h);
   ctx.drawImage(state.staticLayer.canvas, 0, 0, state.dims.w, state.dims.h);
   drawCameraFocusMarker(cam);
-  drawPath(cam);
-  drawPins(cam);
+  drawPath(cam, fullDetail);
+  drawPins(cam, fullDetail);
   drawHUD();
-  drawCornerOrientationGlobe();
+  drawCornerOrientationGlobe(cam);
   updateTimelineMarkerActive();
   updateTimelinePlayhead();
 
-  if (state.playing || interactionLod) {
+  if (!fullDetail && (state.playing || interactionLod)) {
     state.perf.frames += 1;
     if (!state.perf.sampleStart) state.perf.sampleStart = now;
     const elapsed = now - state.perf.sampleStart;
@@ -3449,8 +3909,8 @@ function render(now = 0) {
       state.perf.frames = 0;
       state.perf.sampleStart = now;
     }
-    requestRender();
   }
+  if (!fullDetail && state.playing) requestRender();
   state.perf.frameMs = performance.now() - frameStart;
 }
 
@@ -3460,7 +3920,7 @@ function resize() {
   canvas.width = Math.max(1, Math.floor(rect.width * ratio));
   canvas.height = Math.max(1, Math.floor(rect.height * ratio));
   ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.scale(ratio, ratio);
+  ctx.scale(canvas.width / Math.max(1, rect.width), canvas.height / Math.max(1, rect.height));
   state.dims = { w: rect.width, h: rect.height, ratio };
   markStaticDirty();
   requestRender();
@@ -3468,33 +3928,66 @@ function resize() {
 
 ui.loadPins.addEventListener('click', loadPinsFromUI);
 ui.pinData?.addEventListener('input', syncActionAvailability);
+ui.checkAllPins.addEventListener('change', () => {
+  state.checkedPinIds.clear();
+  if (ui.checkAllPins.checked) state.pins.forEach(pin => state.checkedPinIds.add(pin.id));
+  ui.pinTableBody.querySelectorAll('.pin-check').forEach(check => { check.checked = ui.checkAllPins.checked; });
+  syncPinBatch();
+});
+ui.fitCheckedPins.addEventListener('click', fitCheckedPins);
+ui.deleteCheckedPins.addEventListener('click', deleteCheckedPins);
 ui.headerJourneyBtn?.addEventListener('click', openJourneyDialog);
 ui.closeJourneyDialogBtn?.addEventListener('click', closeJourneyDialog);
-ui.openCreateJourney?.addEventListener('click', showJourneyCreateComposer);
+ui.openCreateJourney?.addEventListener('click', () => showJourneyCreateComposer());
+ui.startTrek.addEventListener('click', () => {
+  openJourneyDialog();
+  showJourneyCreateComposer({ focusPins: true });
+});
+ui.saveDraftTrek.addEventListener('click', () => {
+  openJourneyDialog();
+  showJourneyCreateComposer({ saveDraft: true, focusPins: true });
+});
+ui.openSampleTrek.addEventListener('click', async () => {
+  if (state.currentJourneyId || state.journeyDirty) return;
+  ui.pinData.value = [
+    '37.7749,-122.4194,San Francisco',
+    '34.0522,-118.2437,Los Angeles',
+    '36.1699,-115.1398,Las Vegas',
+    '40.7607,-111.8910,Salt Lake City',
+    '47.6062,-122.3321,Seattle'
+  ].join('\n');
+  await loadPinsFromUI({ silent: true });
+  setStatus('Sample opened. Save it as a named trek to keep it.', 'Journey', 'info');
+  ui.pinTableBody.querySelector('.pin-select')?.focus();
+});
+ui.showDeveloperPanels.addEventListener('change', () => {
+  const hidden = !ui.showDeveloperPanels.checked;
+  ui.hudCam.hidden = hidden;
+  ui.hudFps.hidden = hidden;
+  for (const tab of ui.tabButtons) {
+    if (tab.dataset.tab === 'raw' || tab.dataset.tab === 'debug') {
+      tab.hidden = hidden;
+    }
+  }
+});
 ui.cancelCreateJourney?.addEventListener('click', hideJourneyCreateComposer);
 ui.confirmCreateJourney?.addEventListener('click', confirmCreateJourney);
 ui.journeyName?.addEventListener('input', syncJourneyUI);
 ui.saveJourneyNow?.addEventListener('click', () => {
+  if (state.currentJourneyId) saveCurrentJourney({ silent: false });
+  else if (state.journeyDirty) showJourneyCreateComposer({ saveDraft: true });
+});
+window.addEventListener('beforeunload', event => {
   if (!state.currentJourneyId) return;
-  saveCurrentJourney({ silent: false });
+  const saved = !state.journeyDirty || saveCurrentJourney({ silent: true });
+  if (saved && !state.metadataDirty) return;
+  event.preventDefault();
+  event.returnValue = '';
 });
 ui.exportJourney?.addEventListener('click', exportCurrentJourneyToFile);
-ui.importJourney?.addEventListener('click', () => {
-  if (state.journeyDirty && state.currentJourneyId) saveCurrentJourney({ silent: true });
-  if (state.journeyDirty && !state.currentJourneyId) {
-    confirmAction({
-      title: 'Discard Unsaved Trek?',
-      message: 'Importing a trek file will discard the current unsaved workspace.',
-      confirmLabel: 'Discard And Import',
-      danger: true
-    }).then((ok) => {
-      if (!ok) return;
-      ui.importJourneyFile?.click();
-    });
-    return;
-  }
-  ui.importJourneyFile?.click();
-});
+for (const button of ui.importTrekButtons) {
+  button.addEventListener('click', () => ui.importJourneyFile.click());
+}
 ui.importJourneyFile?.addEventListener('change', () => {
   const file = ui.importJourneyFile?.files?.[0];
   if (file) importJourneyFromFile(file);
@@ -3512,7 +4005,6 @@ ui.parsePreview.addEventListener('click', () => {
   if (shortCandidates) msg += ` ${shortCandidates} short-link row(s) attempt expansion on Add Pins.`;
   setPinImportStatus(msg, parsed.errors.length ? 'warn' : 'success');
   setStatus(msg, 'Pins', parsed.errors.length ? 'warn' : 'success');
-  toast(`Preview ${parsed.pins.length} direct / ${parsed.errors.length} unresolved`, parsed.errors.length ? 'warn' : 'ok');
 });
 ui.clearInput.addEventListener('click', () => {
   ui.pinData.value = '';
@@ -3535,7 +4027,6 @@ ui.clearRoute.addEventListener('click', () => {
   state.playing = false;
   updatePlayPauseLabel();
   setStatus('Cleared route and outline. Run Route after pin changes.');
-  toast('Route cleared', 'warn');
   updateBounds();
   rebuildTimelineAnchors();
   updateRawView();
@@ -3603,34 +4094,29 @@ ui.geoSpanDeg?.addEventListener('input', () => setGeoWindow({ spanDeg: Number(ui
 ui.geoFineScale?.addEventListener('input', () => setGeoWindow({ fineScale: Number(ui.geoFineScale.value) }, { manual: true }));
 ui.mapProjection?.addEventListener('change', () => {
   const next = ui.mapProjection.value === 'globe' ? 'globe' : 'flat';
+  if (state.mapProjection === next) return;
   state.mapProjection = next;
   state.geoCache.key = '';
   state.geoCache.map.clear();
-  if (next === 'globe') {
-    state.geoWindow.centerLat = 0;
-    state.geoWindow.centerLng = 0;
-    state.geoWindow.spanDeg = 180;
-    state.geoWindow.fineScale = clamp(state.geoWindow.fineScale, 0.85, 2.2);
-    state.geoWindow.manual = true;
-    // Neutral globe pose: front-facing, north-up/south-down.
-    setCameraState({
-      yaw: 0,
-      pitch: 0,
-      roll: 0,
-      zoom: 3.6,
-      focusX: 0,
-      focusZ: 0,
-      focusY: 0
-    }, { skipRender: true });
-    syncGeoWindowToUI();
+  const hasContent = state.pins.length || state.path.length || state.countryOutline.length;
+  state.geoWindow = { ...GLOBAL_GEO_WINDOW, spanDeg: next === 'globe' ? 180 : 360 };
+  setCameraState(next === 'globe' ? GLOBAL_GLOBE_CAMERA : GLOBAL_CAMERA, { skipRender: true });
+  if (hasContent) {
+    if (next === 'globe') frameGlobe();
+    else fitGeoWindowToBounds();
   }
+  syncGeoWindowToUI();
   syncProjectionButtons();
   updateMapSettingsHint();
   markStaticDirty();
   updateDebugView();
   requestRender();
+  if (hasContent || state.currentJourneyId) markJourneyDirty(true);
   toast(`Projection: ${next === 'globe' ? 'Globe' : 'Flat map'}`, 'ok');
-});
+});ui.quickMapProjection.addEventListener('click', () => {
+  ui.mapProjection.value = getMapProjectionMode() === 'globe' ? 'flat' : 'globe';
+  ui.mapProjection.dispatchEvent(new Event('change'));
+});
 ui.mapProjectionFlat?.addEventListener('click', () => {
   if (!ui.mapProjection) return;
   ui.mapProjection.value = 'flat';
@@ -3701,6 +4187,7 @@ ui.quickVisGeoGrid?.addEventListener('click', () => setLayerVisibility('geoGrid'
 ui.quickVisTopography?.addEventListener('click', () => setLayerVisibility('topography', !state.layerVisible.topography));
 ui.quickVisSeaLevel?.addEventListener('click', () => setLayerVisibility('seaLevel', !state.layerVisible.seaLevel));
 ui.quickPerfMode?.addEventListener('click', () => setPerformanceMode(!state.performanceMode));
+ui.showCanvasTexture.addEventListener('change', () => setViewerLayoutPrefs({ showCanvasTexture: ui.showCanvasTexture.checked }));
 ui.layoutToolbarPos?.addEventListener('change', () => setViewerLayoutPrefs({ toolbarPos: ui.layoutToolbarPos.value || 'top-center' }));
 ui.layoutHudSide?.addEventListener('change', () => setViewerLayoutPrefs({ hudSide: ui.layoutHudSide.value === 'right' ? 'right' : 'left' }));
 ui.layoutCameraSide?.addEventListener('change', () => setViewerLayoutPrefs({ cameraSide: ui.layoutCameraSide.value === 'left' ? 'left' : 'right' }));
@@ -3758,8 +4245,9 @@ function anchorPanelHelpToGroupTitle() {
   document.querySelectorAll('.group .group-head').forEach((head) => {
     const title = head.querySelector('h3');
     const helpBtn = head.querySelector('.panel-help');
-    if (!title || !helpBtn || title.contains(helpBtn)) return;
-    title.appendChild(helpBtn);
+    if (!title || !helpBtn) return;
+    helpBtn.setAttribute('aria-label', `Help for ${title.textContent.trim()}`);
+    if (!title.contains(helpBtn)) title.appendChild(helpBtn);
   });
 }
 
@@ -3777,6 +4265,9 @@ ui.panelHelpButtons.forEach(btn => {
 
 ui.closeHelpDialogBtn?.addEventListener('click', () => ui.helpDialog?.close());
 
+document.getElementById('panelCamera')?.addEventListener('input', event => {
+  if (event.target.matches('input[type="range"]')) noteInteractionActivity();
+}, { capture: true });
 ui.cameraYaw?.addEventListener('input', () => setCameraState({ yaw: Number(ui.cameraYaw.value) }));
 ui.cameraPitch?.addEventListener('input', () => setCameraState({ pitch: Number(ui.cameraPitch.value) }));
 ui.cameraZoom?.addEventListener('input', () => setCameraState({ zoom: Number(ui.cameraZoom.value) }));
@@ -3822,7 +4313,15 @@ ui.viewBack?.addEventListener('click', () => {
     requestRender();
   });
 });
-[ui.pathColor, ui.pathOpacity, ui.pathWidth, ui.pinColor, ui.pinLabelColor, ui.pinSize].filter(Boolean).forEach(el => el.addEventListener('input', requestRender));
+[ui.pathColor, ui.pathOpacity, ui.pathWidth, ui.pinColor, ui.pinLabelColor, ui.pinSize, ui.pinHeight, ui.pinOffset]
+  .filter(Boolean).forEach(el => el.addEventListener('input', requestRender));
+ui.pinReference.addEventListener('change', requestRender);
+for (const input of [ui.pinHeight, ui.pinOffset]) {
+  input.addEventListener('change', () => {
+    applyPinPlacementSettings(getPinPlacementSettings());
+    requestRender();
+  });
+}
 [ui.outlineColor, ui.outlineOpacity, ui.outlineWidth, ui.worldContextColor, ui.worldContextOpacity, ui.worldContextWidth, ui.topoColor, ui.topoOpacity, ui.topoLineWidth, ui.topoHeightScale]
   .filter(Boolean)
   .forEach(el => el.addEventListener('input', () => {
@@ -3840,6 +4339,7 @@ ui.viewBack?.addEventListener('click', () => {
 
 ui.exportPng?.addEventListener('click', () => {
   try {
+    render(performance.now(), true);
     const stamp = new Date().toISOString().replace(/[:.]/g, '-');
     const a = document.createElement('a');
     a.href = canvas.toDataURL('image/png');
@@ -3848,11 +4348,12 @@ ui.exportPng?.addEventListener('click', () => {
     a.click();
     a.remove();
     setExportStatus('PNG exported.', 'success');
-    toast('PNG exported', 'ok');
   } catch (err) {
     console.error(err);
     setExportStatus('PNG export failed.', 'error');
-    toast('PNG export failed', 'err');
+  } finally {
+    markStaticDirty();
+    requestRender();
   }
 });
 
@@ -3951,13 +4452,11 @@ bindJourneyDirtyTracking();
 updatePlayPauseLabel();
 updateTimelineModeButton();
 
-async function initApp() {
+function initApp() {
   if (state.currentJourneyId && state.journeys[state.currentJourneyId]) {
     applyJourneyPayload(state.journeys[state.currentJourneyId], { silent: true });
   } else {
-    await loadPinsFromUI({ silent: true });
-    if (ui.journeyName) ui.journeyName.value = suggestJourneyName();
-    markJourneyDirty(true);
+    createNewJourneyWorkspace();
   }
 
   syncCameraToUI();

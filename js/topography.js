@@ -28,8 +28,7 @@
       makeGridAxis,
       idbGet,
       idbSet,
-      setTopoStatus,
-      toast
+      setTopoStatus
     } = deps;
 
     function syncTopographyQualityFromControls() {
@@ -186,7 +185,7 @@
           }
         }
         const reason = lastErr?.message ? String(lastErr.message) : 'unknown error';
-        throw new Error(`Local topography proxy unavailable. Start _TREKULATE/_tools/topography_proxy.py, then retry. Last error: ${reason}.`);
+        throw new Error(`Local topography proxy unavailable. From TREKULATE-dev, run python -B _tools/topography_proxy.py, then retry. Last error: ${reason}`);
       }
 
       for (let attempt = 0; attempt <= retries; attempt++) {
@@ -222,12 +221,13 @@
     async function loadTopographyFromOpenData(options = {}) {
       const { forceRefresh = false } = options;
       if (!ensureNetworkContext('topography import')) return;
+      const workspaceRevision = state.journeyWorkspaceRevision;
+      const isCurrentWorkspace = () => workspaceRevision === state.journeyWorkspaceRevision;
       const busyBtn = forceRefresh ? ui.refreshTopography : ui.loadTopography;
       setButtonBusy(busyBtn, true, forceRefresh ? 'Refreshing...' : 'Loading...');
       const bbox = getTopographyBounds();
       if (!bbox) {
         setTopoStatus('Load a country outline or pins first.', 'warn');
-        toast('Need country or pins for topography bounds', 'warn');
         setButtonBusy(busyBtn, false);
         return;
       }
@@ -253,38 +253,38 @@
       }
       const cacheKey = buildTopographyCacheKey(bbox, rows, cols);
 
-      if (!forceRefresh) {
-        try {
-          const cached = await idbGet(cacheKey);
-          if (isValidTopographyPayload(cached)) {
-            applyTopographyPayload(cached, {
-              mode,
-              contourCount,
-              quality: preset ? quality : resolveTopographyQuality(rows, contourCount),
-              cacheKey,
-              cacheState: 'hit',
-              sourceOverride: `${cached.source || 'cache'}/cached`
-            });
-            setTopoStatus(`Topography loaded from cache (${state.topography.quality}). ${rows}x${cols}, ${Number(cached.min).toFixed(0)}m to ${Number(cached.max).toFixed(0)}m.`, 'success');
-            toast('Topography cache hit', 'ok', 1200);
-            setButtonBusy(busyBtn, false);
-            return;
-          }
-        } catch (err) {
-          console.warn('Topography cache read failed:', err);
-        }
-      }
-
-      const latList = makeGridAxis(bbox.minLat, bbox.maxLat, rows, true);
-      const lngList = makeGridAxis(bbox.minLng, bbox.maxLng, cols, false);
-      const queries = [];
-      for (let r = 0; r < rows; r++) {
-        for (let c = 0; c < cols; c++) {
-          queries.push(`${latList[r].toFixed(6)},${lngList[c].toFixed(6)}`);
-        }
-      }
-
       try {
+        if (!forceRefresh) {
+          try {
+            const cached = await idbGet(cacheKey);
+            if (!isCurrentWorkspace()) return;
+            if (isValidTopographyPayload(cached)) {
+              applyTopographyPayload(cached, {
+                mode,
+                contourCount,
+                quality: preset ? quality : resolveTopographyQuality(rows, contourCount),
+                cacheKey,
+                cacheState: 'hit',
+                sourceOverride: `${cached.source || 'cache'}/cached`
+              });
+              setTopoStatus(`Topography loaded from cache (${state.topography.quality}). ${rows}x${cols}, ${Number(cached.min).toFixed(0)}m to ${Number(cached.max).toFixed(0)}m.`, 'success');
+              return;
+            }
+          } catch (err) {
+            if (!isCurrentWorkspace()) return;
+            console.warn('Topography cache read failed:', err);
+          }
+        }
+
+        const latList = makeGridAxis(bbox.minLat, bbox.maxLat, rows, true);
+        const lngList = makeGridAxis(bbox.minLng, bbox.maxLng, cols, false);
+        const queries = [];
+        for (let r = 0; r < rows; r++) {
+          for (let c = 0; c < cols; c++) {
+            queries.push(`${latList[r].toFixed(6)},${lngList[c].toFixed(6)}`);
+          }
+        }
+
         const datasets = ['aster30m', 'srtm90m'];
         const batchSize = 65;
         let valuesFlat = null;
@@ -299,6 +299,7 @@
             for (let i = 0; i < queries.length; i += batchSize) {
               const batch = queries.slice(i, i + batchSize);
               const result = await fetchElevationBatch(batch, dataset, 2);
+              if (!isCurrentWorkspace()) return;
               out.push(...result.values);
               sourceProvider = result.provider || sourceProvider;
               const pct = (Math.min(i + batchSize, queries.length) / queries.length) * 100;
@@ -308,6 +309,7 @@
             sourceDataset = dataset;
             break;
           } catch (err) {
+            if (!isCurrentWorkspace()) return;
             lastErr = err;
           }
         }
@@ -332,6 +334,23 @@
         }
         if (!Number.isFinite(min) || !Number.isFinite(max)) throw new Error('No elevation values returned.');
 
+        try {
+          await idbSet(cacheKey, {
+            rows,
+            cols,
+            latList,
+            lngList,
+            values,
+            min,
+            max,
+            source: `${sourceProvider || 'opentopodata'}/${sourceDataset}`,
+            cacheKey,
+            savedAt: Date.now()
+          });
+        } catch (err) {
+          console.warn('Topography cache write failed:', err);
+        }
+        if (!isCurrentWorkspace()) return;
         state.topography = {
           ...state.topography,
           loaded: true,
@@ -349,22 +368,6 @@
           cacheKey,
           cacheState: forceRefresh ? 'refresh' : 'miss'
         };
-        try {
-          await idbSet(cacheKey, {
-            rows,
-            cols,
-            latList,
-            lngList,
-            values,
-            min,
-            max,
-            source: `${sourceProvider || 'opentopodata'}/${sourceDataset}`,
-            cacheKey,
-            savedAt: Date.now()
-          });
-        } catch (err) {
-          console.warn('Topography cache write failed:', err);
-        }
         resetTopographyContourGeometry();
         resetTopographyWireGeometry();
         markStaticDirty();
@@ -374,9 +377,9 @@
         if (ui.topoQuality) ui.topoQuality.value = state.topography.quality;
         updateTopographyScaleUI();
         setTopoStatus(`Topography loaded (${sourceProvider || 'opentopodata'}/${sourceDataset}, ${state.topography.quality}). ${rows}x${cols}, ${min.toFixed(0)}m to ${max.toFixed(0)}m.`, 'success');
-        toast('Topography loaded', 'ok');
         syncActionAvailability();
       } catch (err) {
+        if (!isCurrentWorkspace()) return;
         console.error(err);
         const raw = err?.message ? String(err.message) : '';
         const netHint = /failed to fetch|network|cors|typeerror/i.test(raw)
@@ -384,7 +387,6 @@
           : '';
         const msg = raw ? `Topography fetch failed: ${raw}.${netHint}` : `Topography fetch failed.${netHint}`;
         setTopoStatus(msg, 'error');
-        toast('Topography fetch failed', 'err');
       } finally {
         setButtonBusy(busyBtn, false);
       }

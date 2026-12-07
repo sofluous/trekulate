@@ -9,8 +9,10 @@
     let confirmDialogResolve = null;
 
     function setStatus(text, scope = 'App', type = 'info') {
-      if (ui.appStatusScope) ui.appStatusScope.textContent = scope;
-      if (ui.appStatusText) ui.appStatusText.textContent = text;
+      const label = text ? scope : '';
+      ui.appStatus.classList.toggle('visually-hidden', !text);
+      if (ui.appStatusScope.textContent !== label) ui.appStatusScope.textContent = label;
+      if (ui.appStatusText.textContent !== text) ui.appStatusText.textContent = text;
       applyStatusTone(ui.appStatus, type);
     }
 
@@ -22,11 +24,13 @@
     function setTopoStatus(text, type = 'info') {
       if (ui.topoStatus) ui.topoStatus.textContent = text;
       applyStatusTone(ui.topoStatus, type);
+      if (type !== 'info') setStatus(text, 'Topography', type);
     }
 
     function setExportStatus(text, type = 'info') {
       if (ui.exportStatus) ui.exportStatus.textContent = text;
       applyStatusTone(ui.exportStatus, type);
+      setStatus(text, 'Export', type);
     }
 
     function confirmAction(options = {}) {

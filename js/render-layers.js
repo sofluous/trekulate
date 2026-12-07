@@ -14,6 +14,10 @@
       project,
       projectWithDepth,
       geoToCameraWorld,
+      getPinPlacementSettings,
+      getPinTerrainOffset,
+      mapToScene,
+      getGlobeRadius,
       mapToWorld,
       getMapProjectionMode,
       isInteractionLodActive,
@@ -192,9 +196,59 @@
       targetCtx.restore();
     }
 
-    function drawCountryOutline(targetCtx, cam) {
+    let outlineCacheKey = '';
+    let outlineGeometry = new WeakMap();
+    let lastCountryPath;
+    let previewCountryPath;
+
+    function strokeOutline(targetCtx, path, cam, frontOnly, pointLimit = Infinity) {
+      const { centerLat, centerLng, spanDeg, fineScale } = state.geoWindow;
+      const key = [getMapProjectionMode(), centerLat, centerLng, spanDeg, fineScale].join('|');
+      if (key !== outlineCacheKey) {
+        outlineCacheKey = key;
+        outlineGeometry = new WeakMap();
+      }
+      function pointAt(index) {
+        const point = path[index];
+        return isValidGeoPoint(point) ? mapToScene(point.lat, point.lng, 0, false) : null;
+      }
+      let geometry = outlineGeometry.get(path);
+      // Truncated preview paths stay out of the cache so they cannot affect settled rendering.
+      const count = Math.min(path.length, pointLimit);
+      if (!geometry && count === path.length) {
+        geometry = Array.from(path, (_, index) => pointAt(index));
+        outlineGeometry.set(path, geometry);
+      }
+
+      const { focusX, focusZ } = state.camera;
+      let previous = null;
+      let connected = false;
+      let drew = false;
+      targetCtx.beginPath();
+      for (let i = 0; i < count; i++) {
+        const w = geometry ? geometry[i] : pointAt(i);
+        const p = w && (frontOnly
+          ? projectWithDepth(w.x - focusX, w.y, w.z - focusZ, cam, true)
+          : project(w.x - focusX, w.y, w.z - focusZ, cam));
+        if (previous && p && isProjectedSegmentRenderable(previous, p, 28)) {
+          if (!connected) targetCtx.moveTo(previous.x, previous.y);
+          targetCtx.lineTo(p.x, p.y);
+          connected = true;
+          drew = true;
+        } else connected = false;
+        previous = p;
+      }
+      if (drew) targetCtx.stroke();
+      return count;
+    }
+
+    function drawCountryOutline(targetCtx, cam, fullDetail = false) {
       if (!state.layerVisible.outline || !state.countryOutline.length) return;
-      const interactionLod = isInteractionLodActive();
+      const preview = !fullDetail && isInteractionLodActive();
+      if (preview && lastCountryPath !== state.countryOutline) {
+        lastCountryPath = state.countryOutline;
+        previewCountryPath = downsampleOutlinePath(lastCountryPath, 300);
+      }
       const outlineColor = ui.outlineColor?.value || cssVar('--tk-country-outline', '#8dffcf');
       const outlineOpacity = Number(ui.outlineOpacity?.value || 0.32);
       const outlineWidth = Number(ui.outlineWidth?.value || 1.2);
@@ -202,36 +256,19 @@
       targetCtx.strokeStyle = hexToRgba(outlineColor, outlineOpacity);
       targetCtx.lineWidth = outlineWidth;
       targetCtx.shadowColor = outlineColor;
-      targetCtx.shadowBlur = interactionLod ? 2 : 8;
-      let previous = null;
-      for (const pt of state.countryOutline) {
-        if (!isValidGeoPoint(pt)) {
-          previous = null;
-          continue;
-        }
-        const w = geoToCameraWorld(pt.lat, pt.lng, 0);
-        const p = project(w.x, w.y, w.z, cam);
-        if (previous && isProjectedSegmentRenderable(previous, p, 28)) {
-          targetCtx.beginPath();
-          targetCtx.moveTo(previous.x, previous.y);
-          targetCtx.lineTo(p.x, p.y);
-          targetCtx.stroke();
-        }
-        previous = p;
-      }
+      targetCtx.shadowBlur = preview ? 0 : 8;
+      strokeOutline(targetCtx, preview ? previewCountryPath : state.countryOutline, cam, false, preview ? 600 : Infinity);
       targetCtx.restore();
     }
 
-    function drawWorldContextOutline(targetCtx, cam) {
-      if (!state.layerVisible.worldContext || state.performanceMode) return;
-      const topoMode = state.topography.mode || 'contour2d';
-      const topoHeavy = state.topography.loaded && (topoMode === 'contour3d' || topoMode === 'wireframe3d' || topoMode === 'hybrid3d');
+    function drawWorldContextOutline(targetCtx, cam, fullDetail = false) {
+      if (!state.layerVisible.worldContext) return;
       const entries = getContextOutlineEntries();
       const useFallback = entries.length < 2 && !(state.globalBaseline.entries?.length);
       const isGlobe = getMapProjectionMode() === 'globe';
-      const interactionLod = isInteractionLodActive();
-      if (interactionLod && topoHeavy) return;
-      const renderBudget = interactionLod ? (isGlobe ? 320 : 420) : (isGlobe ? 760 : 980);
+      const preview = !fullDetail && isInteractionLodActive();
+      const renderBudget = preview ? (state.performanceMode ? 14 : 22) : (isGlobe ? 760 : 980);
+      let remaining = preview ? 2600 : Infinity;
       const color = ui.worldContextColor?.value || cssVar('--ds-text-muted', '#6ecae3');
       const opacity = Number(ui.worldContextOpacity?.value || 0.22);
       const width = Number(ui.worldContextWidth?.value || 0.9);
@@ -239,52 +276,17 @@
       targetCtx.strokeStyle = hexToRgba(color, opacity);
       targetCtx.lineWidth = width;
       targetCtx.shadowColor = color;
-      targetCtx.shadowBlur = interactionLod ? 0 : 2;
+      targetCtx.shadowBlur = preview ? 0 : 2;
       if (useFallback) {
         targetCtx.strokeStyle = hexToRgba(color, opacity * 0.7);
         for (const segment of WORLD_CONTEXT_FALLBACK) {
-          if (!Array.isArray(segment) || segment.length < 2) continue;
-          let previous = null;
-          for (const pt of segment) {
-            if (!isValidGeoPoint(pt)) {
-              previous = null;
-              continue;
-            }
-            const w = geoToCameraWorld(pt.lat, pt.lng, 0);
-            const p = project(w.x, w.y, w.z, cam);
-            if (previous && isProjectedSegmentRenderable(previous, p, 28)) {
-              targetCtx.beginPath();
-              targetCtx.moveTo(previous.x, previous.y);
-              targetCtx.lineTo(p.x, p.y);
-              targetCtx.stroke();
-            }
-            previous = p;
-          }
+          strokeOutline(targetCtx, segment, cam, isGlobe);
         }
       }
       for (const entry of entries) {
+        if (remaining < 2) break;
         const path = getEntryRenderPath(entry, renderBudget);
-        if (path.filter(isValidGeoPoint).length < 2) continue;
-        let previous = null;
-        for (const pt of path) {
-          if (!isValidGeoPoint(pt)) {
-            previous = null;
-            continue;
-          }
-          const w = geoToCameraWorld(pt.lat, pt.lng, 0);
-          const p = isGlobe ? projectWithDepth(w.x, w.y, w.z, cam) : project(w.x, w.y, w.z, cam);
-          if (isGlobe && p.depth > 0) {
-            previous = null;
-            continue;
-          }
-          if (previous && isProjectedSegmentRenderable(previous, p, 28)) {
-            targetCtx.beginPath();
-            targetCtx.moveTo(previous.x, previous.y);
-            targetCtx.lineTo(p.x, p.y);
-            targetCtx.stroke();
-          }
-          previous = p;
-        }
+        remaining -= strokeOutline(targetCtx, path, cam, isGlobe, remaining);
       }
       targetCtx.restore();
     }
@@ -297,9 +299,44 @@
       return base * p;
     }
 
-    function drawGeoGrid(targetCtx, cam) {
+    const globeGridCache = [null, null];
+
+    function screenGridStep(step, minimum) {
+      // Nested subdivisions keep the same geographic origin at every detail level.
+      return step * 2 ** Math.max(0, Math.ceil(Math.log2(minimum / step)));
+    }
+
+    function getGlobeGridLines(latStep, lngStep, sampleStep, moving) {
+      const { centerLat, centerLng, fineScale } = state.geoWindow;
+      const key = [centerLat, centerLng, fineScale, latStep, lngStep, sampleStep].join('|');
+      const slot = Number(moving);
+      const cached = globeGridCache[slot];
+      if (cached?.key === key) return cached.lines;
+
+      const lines = [];
+      function addLines(first, last, step, sampleFirst, sampleLast, stride, meridian) {
+        const from = Math.ceil(first / step);
+        const through = Math.floor((last + 1e-6) / step);
+        for (let index = from; index <= through; index++) {
+          const fixed = index * step;
+          if (meridian && fixed >= 180 - 1e-6 && from * step <= -180 + 1e-6) continue;
+          const coords = [];
+          for (let sample = sampleFirst; sample <= sampleLast + 1e-6; sample += stride) {
+            const point = mapToScene(meridian ? sample : fixed, meridian ? fixed : sample, 0, false);
+            coords.push(point.x, point.y, point.z);
+          }
+          lines.push(Float64Array.from(coords));
+        }
+      }
+      addLines(-180, 180, lngStep, -85, 85, 2.5, true);
+      addLines(-85, 85, latStep, -180, 180, sampleStep, false);
+      globeGridCache[slot] = { key, lines };
+      return lines;
+    }
+
+    function drawGeoGrid(targetCtx, cam, fullDetail = false) {
       if (!state.layerVisible.geoGrid || !state.showGeoGrid) return;
-      const interactionLod = isInteractionLodActive();
+      const interactionLod = !fullDetail && isInteractionLodActive();
       const latStep = clamp(Number(ui.geoLatStep?.value || niceStep(state.geoWindow.spanDeg, 6)), 0.05, 60);
       const lngStep = clamp(Number(ui.geoLngStep?.value || niceStep(state.geoWindow.spanDeg, 6)), 0.05, 60);
       const latDigits = latStep < 1 ? 2 : 0;
@@ -317,39 +354,21 @@
       targetCtx.shadowBlur = 0;
 
       if (getMapProjectionMode() === 'globe') {
-        const lonDrawStep = Math.max(2, Math.min(8, Math.round(lngStep * 0.4)));
-        for (let lng = -180; lng <= 180 + 1e-6; lng += lngStep) {
+        // Limit the preview and stationary Canvas workload. PNG uses the configured intervals.
+        const diameter = state.dims.w * 0.76 * getGlobeRadius() * cam.lensFactor * cam.focalNorm / cam.zoom;
+        const pixelSpacing = interactionLod ? 8 : 3;
+        const minimumStep = Math.max(interactionLod ? 10 : 2, 180 * pixelSpacing / Math.max(1, diameter));
+        const latDrawStep = fullDetail ? latStep : screenGridStep(latStep, minimumStep);
+        const lngDrawStep = fullDetail ? lngStep : screenGridStep(lngStep, minimumStep);
+        const parallelSampleStep = Math.max(2, Math.min(8, Math.round(lngStep * 0.4)));
+        const lines = getGlobeGridLines(latDrawStep, lngDrawStep, parallelSampleStep, interactionLod);
+        const { focusX, focusZ } = state.camera;
+        for (const line of lines) {
           let started = false;
           targetCtx.beginPath();
-          for (let lat = -85; lat <= 85 + 1e-6; lat += 2.5) {
-            const w = geoToCameraWorld(lat, lng, 0);
-            const p = projectWithDepth(w.x, w.y, w.z, cam);
-            const frontFacing = p.depth <= 0;
-            if (!frontFacing) {
-              if (started) {
-                targetCtx.stroke();
-                targetCtx.beginPath();
-                started = false;
-              }
-              continue;
-            }
-            if (!started) {
-              targetCtx.moveTo(p.x, p.y);
-              started = true;
-            } else {
-              targetCtx.lineTo(p.x, p.y);
-            }
-          }
-          if (started) targetCtx.stroke();
-        }
-        for (let lat = -85; lat <= 85 + 1e-6; lat += latStep) {
-          let started = false;
-          targetCtx.beginPath();
-          for (let lng = -180; lng <= 180 + 1e-6; lng += Math.max(2, Math.min(8, Math.round(lngStep * 0.4)))) {
-            const w = geoToCameraWorld(lat, lng, 0);
-            const p = projectWithDepth(w.x, w.y, w.z, cam);
-            const frontFacing = p.depth <= 0;
-            if (!frontFacing) {
+          for (let i = 0; i < line.length; i += 3) {
+            const p = projectWithDepth(line[i] - focusX, line[i + 1], line[i + 2] - focusZ, cam, true);
+            if (!p) {
               if (started) {
                 targetCtx.stroke();
                 targetCtx.beginPath();
@@ -377,8 +396,12 @@
         minLng: state.geoWindow.centerLng - half,
         maxLng: state.geoWindow.centerLng + half
       };
-      const lngStart = Math.ceil(b.minLng / lngStep) * lngStep;
-      for (let lng = lngStart; lng <= b.maxLng; lng += lngStep) {
+      const pixelSpan = state.dims.w * 0.76 * state.geoWindow.fineScale * cam.lensFactor * cam.focalNorm / cam.zoom;
+      const minimumStep = (half * 2) * Math.max(1 / 120, (interactionLod ? 8 : 3) / Math.max(1, pixelSpan));
+      const lngDrawStep = fullDetail ? lngStep : screenGridStep(lngStep, minimumStep);
+      const latDrawStep = fullDetail ? latStep : screenGridStep(latStep, minimumStep);
+      for (let index = Math.ceil(b.minLng / lngDrawStep); index * lngDrawStep <= b.maxLng; index++) {
+        const lng = index * lngDrawStep;
         const a = geoToCameraWorld(b.minLat, lng, 0);
         const z = geoToCameraWorld(b.maxLat, lng, 0);
         const p0 = project(a.x, a.y, a.z, cam);
@@ -389,8 +412,8 @@
         targetCtx.stroke();
         if (!interactionLod) targetCtx.fillText(`${lng.toFixed(lngDigits)}`, p0.x + 3, p0.y - 2);
       }
-      const latStart = Math.ceil(b.minLat / latStep) * latStep;
-      for (let lat = latStart; lat <= b.maxLat; lat += latStep) {
+      for (let index = Math.ceil(b.minLat / latDrawStep); index * latDrawStep <= b.maxLat; index++) {
+        const lat = index * latDrawStep;
         const a = geoToCameraWorld(lat, b.minLng, 0);
         const z = geoToCameraWorld(lat, b.maxLng, 0);
         const p0 = project(a.x, a.y, a.z, cam);
@@ -404,7 +427,7 @@
       targetCtx.restore();
     }
 
-    function drawTopographyContours(targetCtx, cam) {
+    function drawTopographyContours(targetCtx, cam, fullDetail = false) {
       if (!state.layerVisible.topography) return;
       const topo = state.topography;
       if (!topo.loaded || topo.rows < 2 || topo.cols < 2) return;
@@ -415,7 +438,7 @@
       const topoOpacity = Number(ui.topoOpacity?.value || 0.68);
       const topoLineWidth = Number(ui.topoLineWidth?.value || 1.1);
       const topoHeightScale = Number(ui.topoHeightScale?.value || 0.26);
-      const interactionLod = isInteractionLodActive();
+      const interactionLod = !fullDetail && isInteractionLodActive();
       const globeMode = getMapProjectionMode() === 'globe';
       const geometry = buildTopographyContourGeometry();
       if (!geometry.segmentCount) return;
@@ -433,6 +456,9 @@
         if (geometry.segmentCount > 24000) segmentStride = Math.max(segmentStride, interactionLod ? 10 : 4);
         else if (geometry.segmentCount > 12000) segmentStride = Math.max(segmentStride, interactionLod ? 8 : 3);
         else if (geometry.segmentCount > 6000) segmentStride = Math.max(segmentStride, interactionLod ? 5 : 2);
+        if (interactionLod) {
+          segmentStride = Math.max(segmentStride, Math.ceil(geometry.segmentCount / 600));
+        }
       }
 
       targetCtx.save();
@@ -455,7 +481,7 @@
       targetCtx.restore();
     }
 
-    function drawTopographyWireframe(targetCtx, cam) {
+    function drawTopographyWireframe(targetCtx, cam, fullDetail = false) {
       if (!state.layerVisible.topography) return;
       const topo = state.topography;
       if (!topo.loaded || topo.rows < 2 || topo.cols < 2) return;
@@ -464,7 +490,7 @@
       const topoOpacity = Number(ui.topoOpacity?.value || 0.68);
       const topoLineWidth = Number(ui.topoLineWidth?.value || 1.1);
       const topoHeightScale = Number(ui.topoHeightScale?.value || 0.26);
-      const interactionLod = isInteractionLodActive();
+      const interactionLod = !fullDetail && isInteractionLodActive();
       const globeMode = getMapProjectionMode() === 'globe';
       const geometry = buildTopographyWireframeGeometry();
       if (!geometry.segmentCount) return;
@@ -481,6 +507,9 @@
         if (geometry.segmentCount > 24000) segmentStride = Math.max(segmentStride, interactionLod ? 10 : 4);
         else if (geometry.segmentCount > 12000) segmentStride = Math.max(segmentStride, interactionLod ? 8 : 3);
         else if (geometry.segmentCount > 6000) segmentStride = Math.max(segmentStride, interactionLod ? 5 : 2);
+        if (interactionLod) {
+          segmentStride = Math.max(segmentStride, Math.ceil(geometry.segmentCount / 650));
+        }
       }
 
       targetCtx.save();
@@ -525,9 +554,9 @@
       return out;
     }
 
-    function drawPath(cam) {
+    function drawPath(cam, fullDetail = false) {
       if (!state.layerVisible.path) return;
-      const interactionLod = isInteractionLodActive();
+      const interactionLod = !fullDetail && isInteractionLodActive();
       const pts = buildAnimatedPath();
       if (!pts.length) return;
       const c = ui.pathColor.value;
@@ -541,6 +570,26 @@
       const pathOpacity = clamp(Number(ui.pathOpacity?.value || 0.82), 0.05, 1);
       ctx.lineWidth = Number(ui.pathWidth.value);
       ctx.shadowColor = c;
+      if (interactionLod) {
+        ctx.globalAlpha = pathOpacity;
+        ctx.shadowBlur = 0;
+        ctx.beginPath();
+        let connected = false;
+        for (let i = 0; i < projected.length - 1; i++) {
+          const a = projected[i];
+          const b = projected[i + 1];
+          if (!isProjectedSegmentRenderable(a, b, 28)) {
+            connected = false;
+            continue;
+          }
+          if (!connected) ctx.moveTo(a.x, a.y);
+          ctx.lineTo(b.x, b.y);
+          connected = true;
+        }
+        ctx.stroke();
+        ctx.restore();
+        return;
+      }
       for (let i = 0; i < projected.length - 1; i++) {
         const a = projected[i];
         const b = projected[i + 1];
@@ -548,7 +597,7 @@
         const z = (a.z + b.z) * 0.5;
         const dof = getDepthOfFieldForZ(z);
         ctx.globalAlpha = dof.alpha * pathOpacity;
-        ctx.shadowBlur = interactionLod ? 0 : 8 + dof.blur;
+        ctx.shadowBlur = 8 + dof.blur;
         ctx.beginPath();
         ctx.moveTo(a.x, a.y);
         ctx.lineTo(b.x, b.y);
@@ -557,14 +606,20 @@
       ctx.restore();
     }
 
-    function drawPins(cam) {
+    function drawPins(cam, fullDetail = false) {
       if (!state.layerVisible.pins || !state.pins.length) return;
-      const interactionLod = isInteractionLodActive();
+      const interactionLod = !fullDetail && isInteractionLodActive();
       const c = ui.pinColor.value;
       const labelColor = ui.pinLabelColor?.value || c;
       const size = Number(ui.pinSize.value);
+      const { pinReference, pinHeight, pinOffset } = getPinPlacementSettings();
+      const globe = getMapProjectionMode() === 'globe';
+      const terrainScale = Number(ui.topoHeightScale.value || 0.26);
+      const signedOffset = globe ? pinOffset : -pinOffset;
+      const stem = pinHeight * (globe ? 0.05 : -0.06);
       const routeProgress = getRouteProgressFromTimeline();
-      const showLabels = !interactionLod && state.pins.length <= 180;
+      const moving = !fullDetail && (state.interaction.dragging || performance.now() < state.interaction.lodUntil);
+      const showLabels = !moving && state.pins.length <= 180;
       state.lastProjectedPins = [];
 
       ctx.save();
@@ -581,9 +636,10 @@
 
       state.pins.forEach((pin, i) => {
         if (routeAnchors[i] > routeProgress + 1e-6) return;
-        const globeMode = getMapProjectionMode() === 'globe';
-        const baseW = geoToCameraWorld(pin.lat, pin.lng, 0);
-        const tipW = geoToCameraWorld(pin.lat, pin.lng, globeMode ? 0.05 : -0.06);
+        const terrainOffset = pinReference === 'terrain' ? getPinTerrainOffset(pin, terrainScale, globe) : 0;
+        const baseOffset = terrainOffset + signedOffset;
+        const baseW = geoToCameraWorld(pin.lat, pin.lng, baseOffset);
+        const tipW = stem ? geoToCameraWorld(pin.lat, pin.lng, baseOffset + stem) : baseW;
         const base = project(baseW.x, baseW.y, baseW.z, cam);
         const top = project(tipW.x, tipW.y, tipW.z, cam);
         if (!isProjectedPointRenderable(top, 40) && !isProjectedSegmentRenderable(base, top, 40)) return;
@@ -629,31 +685,47 @@
         : (state.performanceMode ? 'FPS: perf mode' : 'FPS: idle');
     }
 
-    function drawCornerOrientationGlobe() {
+    let cornerTheme;
+    let cornerColors;
+
+    function drawCornerOrientationGlobe(cam) {
       const interactionLod = isInteractionLodActive();
       const marginX = 66;
       const cy = 72;
       const cx = state.uiLayout.globeCorner === 'top-left' ? marginX : Math.max(66, state.dims.w - marginX);
       const r = 34;
-      const camYaw = state.camera.yaw;
-      const camPitch = state.camera.pitch;
-      const accent = cssColorToHex(cssVar('--accent', '#7ddfff'), '#7ddfff');
-      const accent2 = cssColorToHex(cssVar('--accent-2', '#8dffcf'), '#8dffcf');
-      const muted = cssColorToHex(cssVar('--ds-text-muted', '#bdefff'), '#bdefff');
-      const panelBg = cssColorToHex(cssVar('--ds-bg-elevated', '#0a141a'), '#0a141a');
-      const panelLine = cssColorToHex(cssVar('--line', '#3a5a66'), '#3a5a66');
-      const warn = cssColorToHex(cssVar('--ds-warning', '#ffe48c'), '#ffe48c');
+      const globe = getMapProjectionMode() === 'globe';
+      const centerLat = globe ? state.geoWindow.centerLat * Math.PI / 180 : -Math.PI / 2;
+      const centerLng = globe ? state.geoWindow.centerLng * Math.PI / 180 : 0;
+      const cosLat = Math.cos(centerLat);
+      const sinLat = Math.sin(centerLat);
+      const cosLng = Math.cos(centerLng);
+      const sinLng = Math.sin(centerLng);
+      const theme = document.documentElement.dataset.theme;
+      if (!cornerColors || cornerTheme !== theme) {
+        cornerTheme = theme;
+        cornerColors = [
+          ['--accent', '#7ddfff'], ['--accent-2', '#8dffcf'],
+          ['--ds-text-muted', '#bdefff'], ['--ds-bg-elevated', '#0a141a'],
+          ['--line', '#3a5a66'], ['--ds-warning', '#ffe48c']
+        ].map(([token, fallback]) => cssColorToHex(cssVar(token, fallback), fallback));
+      }
+      const [accent, accent2, muted, panelBg, panelLine, warn] = cornerColors;
 
       const projectSphere = (x, y, z) => {
-        const cyw = Math.cos(camYaw);
-        const syw = Math.sin(camYaw);
-        const ctp = Math.cos(camPitch);
-        const stp = Math.sin(camPitch);
-        const x1 = x * cyw + z * syw;
-        const z1 = -x * syw + z * cyw;
-        const y2 = y * ctp - z1 * stp;
-        const z2 = y * stp + z1 * ctp;
-        return { x: cx + x1 * r, y: cy + y2 * r, z: z2 };
+        // Match geographic centering and the camera's yaw, pitch and roll.
+        const east = globe ? x * cosLng + z * sinLng : -x;
+        const forward = z * cosLng - x * sinLng;
+        const vertical = y * cosLat - forward * sinLat;
+        const depth = y * sinLat + forward * cosLat;
+        const x1 = east * cam.cy + depth * cam.sy;
+        const z1 = -east * cam.sy + depth * cam.cy;
+        const y2 = vertical * cam.cx - z1 * cam.sx;
+        return {
+          x: cx + (x1 * cam.cr - y2 * cam.sr) * r,
+          y: cy + (x1 * cam.sr + y2 * cam.cr) * r,
+          z: vertical * cam.sx + z1 * cam.cx
+        };
       };
 
       const drawCurve = (pointAt) => {
@@ -665,7 +737,7 @@
           const t = (i / steps) * Math.PI * 2;
           const p = pointAt(t);
           const q = projectSphere(p.x, p.y, p.z);
-          const front = q.z >= 0;
+          const front = q.z <= 0;
           if (!started || front !== prevFront) {
             if (started) ctx.stroke();
             ctx.beginPath();
@@ -693,7 +765,7 @@
 
       for (const latDeg of [-60, -30, 0, 30, 60]) {
         const lat = latDeg * Math.PI / 180;
-        const y = Math.sin(lat);
+        const y = -Math.sin(lat);
         const s = Math.cos(lat);
         drawCurve((t) => ({ x: Math.cos(t) * s, y, z: Math.sin(t) * s }));
       }
@@ -704,19 +776,19 @@
 
       const anchors = [
         { label: 'N', v: { x: 0, y: -1, z: 0 }, color: warn },
-        { label: 'E', v: { x: 1, y: 0, z: 0 }, color: muted },
+        { label: 'E', v: { x: -1, y: 0, z: 0 }, color: muted },
         { label: 'S', v: { x: 0, y: 1, z: 0 }, color: muted },
-        { label: 'W', v: { x: -1, y: 0, z: 0 }, color: muted }
+        { label: 'W', v: { x: 1, y: 0, z: 0 }, color: muted }
       ].map(a => ({ ...a, p: projectSphere(a.v.x, a.v.y, a.v.z) }));
 
       const north = anchors[0].p;
       const vx = north.x - cx;
       const vy = north.y - cy;
-      const vlen = Math.max(Math.hypot(vx, vy), 1e-6);
-      const nx = vx / vlen;
-      const ny = vy / vlen;
-      const ax = cx + nx * (r - 7);
-      const ay = cy + ny * (r - 7);
+      const headScale = 1 / Math.max(Math.hypot(vx, vy), 12);
+      const nx = vx * headScale;
+      const ny = vy * headScale;
+      const ax = north.x;
+      const ay = north.y;
       ctx.strokeStyle = hexToRgba(warn, 0.95);
       ctx.fillStyle = hexToRgba(warn, 0.95);
       ctx.shadowColor = hexToRgba(warn, 0.68);
@@ -747,16 +819,17 @@
 
       if (!interactionLod) {
         ctx.font = '10px monospace';
-        for (const a of anchors) {
+        for (const a of anchors.slice(1)) {
           const dx = a.p.x - cx;
           const dy = a.p.y - cy;
-          const len = Math.max(Math.hypot(dx, dy), 1e-6);
-          const tx = a.p.x + (dx / len) * 9 - 3;
-          const ty = a.p.y + (dy / len) * 9 + 3;
-          ctx.fillStyle = hexToRgba(a.color, a.label === 'N' ? 0.98 : 0.88);
-          ctx.fillText(a.label, tx, ty);
+          const len = Math.max(Math.hypot(dx, dy), 12);
+          ctx.fillStyle = hexToRgba(a.color, 0.88);
+          ctx.fillText(a.label, a.p.x + (dx / len) * 9 - 3, a.p.y + (dy / len) * 9 + 3);
         }
       }
+      ctx.font = '10px monospace';
+      ctx.fillStyle = hexToRgba(warn, 0.98);
+      ctx.fillText('N', north.x + 4, north.y - 4);
       ctx.restore();
     }
 
